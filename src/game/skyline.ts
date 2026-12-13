@@ -1,49 +1,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { SHORE_X } from "./constants";
+import lots from "./chicago.json";
+import { CAMPUS, DRIVE, GRANT_PARK, geo, inLake } from "./geography";
 import { Solids } from "./solids";
 import { rng } from "./world";
-
-// Downtown Chicago at true scale, so the skyline stands where it really does from 12th Street
-// Beach: Willis about 2.4 km to the northwest, the Hancock 4 km up the shore, Navy Pier a
-// kilometer out into the lake 3 km north. Places come from real latitude and longitude: z is
-// meters south of the beach, and x is meters from the lake edge at that latitude, because the
-// game's shore runs straight where the real one bends around harbors and Northerly Island.
-// Museum Campus sits on Northerly Island's neck in real life, so it is placed by hand.
-
-const LAT0 = 41.8638;
-const M_PER_LAT = 111_050;
-const M_PER_LON = 82_850; // at 41.87° N
-
-/** The real lake edge by latitude, ignoring harbor breakwaters and piers. */
-const SHORE: readonly (readonly [number, number])[] = [
-  [41.85, -87.614],
-  [41.8885, -87.613],
-  [41.8917, -87.611],
-  [41.8945, -87.6115],
-  [41.8975, -87.6165],
-  [41.91, -87.625],
-  [41.925, -87.63],
-];
-
-function shoreLon(lat: number) {
-  let prev = SHORE[0]!;
-  if (lat <= prev[0]) return prev[1];
-  for (const next of SHORE) {
-    if (lat <= next[0])
-      return prev[1] + ((lat - prev[0]) / (next[0] - prev[0] || 1)) * (next[1] - prev[1]);
-    prev = next;
-  }
-  return prev[1];
-}
-
-/** Where a real place sits in the game. */
-export function geo(lat: number, lon: number) {
-  return { x: SHORE_X + (lon - shoreLon(lat)) * M_PER_LON, z: -(lat - LAT0) * M_PER_LAT };
-}
-
-/** The near city ground. Its texture's street grid is the grid the blocks of buildings sit on. */
-export const CITY = { x0: -2508, x1: -8, z0: -5300, z1: 3100, block: 820 / 8 } as const;
 
 // Facade tiles are four bays (3 m) wide by four floors (4 m) tall. Every UV below is in meters.
 const TILE_W = 12;
@@ -693,86 +653,6 @@ const LANDMARKS: Landmark[] = [
   },
 ];
 
-// Where the taller buildings cluster. The first zone that holds a block decides its buildings.
-type Zone = {
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
-  min: number;
-  max: number;
-  /** Chance a building is a tower, and how tall towers get. */
-  tall: number;
-  tallMax: number;
-  /** Buildings per block. */
-  fill: number;
-};
-
-const ZONES: Zone[] = [
-  // The Loop, between the river and Congress.
-  {
-    x0: -1880,
-    x1: -760,
-    z0: -2600,
-    z1: -1240,
-    min: 35,
-    max: 125,
-    tall: 0.16,
-    tallMax: 210,
-    fill: 3,
-  },
-  // Michigan Avenue's wall of buildings facing Grant Park.
-  { x0: -840, x1: -735, z0: -2320, z1: -470, min: 40, max: 100, tall: 0.14, tallMax: 150, fill: 2 },
-  // Lakeshore East and the New East Side.
-  {
-    x0: -735,
-    x1: -100,
-    z0: -2700,
-    z1: -2320,
-    min: 40,
-    max: 145,
-    tall: 0.25,
-    tallMax: 200,
-    fill: 2,
-  },
-  // Streeterville.
-  { x0: -735, x1: -60, z0: -3700, z1: -2780, min: 35, max: 135, tall: 0.2, tallMax: 195, fill: 2 },
-  // River North.
-  { x0: -1880, x1: -735, z0: -3700, z1: -2780, min: 18, max: 85, tall: 0.1, tallMax: 160, fill: 3 },
-  // The Gold Coast and the Magnificent Mile.
-  { x0: -1000, x1: -60, z0: -4800, z1: -3700, min: 18, max: 95, tall: 0.14, tallMax: 170, fill: 2 },
-  // South Loop.
-  { x0: -1880, x1: -735, z0: -1240, z1: -250, min: 14, max: 65, tall: 0.1, tallMax: 160, fill: 2 },
-  // West Loop.
-  {
-    x0: -2480,
-    x1: -1950,
-    z0: -3300,
-    z1: -700,
-    min: 12,
-    max: 55,
-    tall: 0.08,
-    tallMax: 120,
-    fill: 2,
-  },
-];
-
-/** Low-rise everywhere else on the near city ground. */
-const LOW: Zone = { x0: 0, x1: 0, z0: 0, z1: 0, min: 8, max: 26, tall: 0.03, tallMax: 55, fill: 1 };
-
-type Rect = { x0: number; x1: number; z0: number; z1: number };
-
-// Parks and Museum Campus, kept clear of city blocks.
-const GRANT_PARK: Rect = { x0: -712, x1: -40, z0: -2320, z1: -700 };
-const CAMPUS: Rect = { x0: -440, x1: -40, z0: -700, z1: 400 };
-const LAKEFRONT: readonly Rect[] = [
-  { x0: 0, x1: SHORE_X - 14, z0: -3060, z1: -700 },
-  { x0: 0, x1: SHORE_X - 14, z0: -3860, z1: -3400 },
-];
-
-/** Parks and lawns inside the city rectangle: no streets or traffic run across them. */
-export const OPEN_GROUND: readonly Rect[] = [GRANT_PARK, CAMPUS, ...LAKEFRONT];
-
 export type Skyline = {
   update: (dt: number) => void;
   /** Every building as boxes, to land on and to hit. */
@@ -792,7 +672,7 @@ export function createSkyline(
 ): Skyline {
   const { aniso, coarse, onTop, windows, streets } = opts;
   // Landmarks only light up once the sun is low; ordinary blocks always show a few lit rooms.
-  const skins = makeSkins(aniso, windows > 0.5 ? windows * 0.8 : 0);
+  const skins = makeSkins(aniso, windows > 0.5 ? windows * (windows > 1 ? 0.8 : 0.05) : 0);
   const root = new THREE.Group();
   root.name = "skyline";
   scene.add(root);
@@ -806,103 +686,9 @@ export function createSkyline(
     occupied.push({ x: at.x, z: at.z, r: lm.r });
   }
 
-  // The Chicago River: the main stem from the lake to Wolf Point, then the two branches.
-  const riverPts = (pts: readonly (readonly [number, number])[]) =>
-    pts.map(([lat, lon]) => {
-      const p = geo(lat, lon);
-      return new THREE.Vector2(p.x, p.z);
-    });
-  const mainStem = riverPts([
-    [41.8886, -87.6129],
-    [41.8886, -87.6165],
-    [41.8884, -87.621],
-    [41.8881, -87.6245],
-    [41.8876, -87.6285],
-    [41.8871, -87.6335],
-    [41.8868, -87.6378],
-  ]);
-  const southBranch = riverPts([
-    [41.8868, -87.6378],
-    [41.8845, -87.6382],
-    [41.88, -87.6385],
-    [41.8755, -87.6384],
-    [41.8705, -87.6372],
-    [41.865, -87.6352],
-    [41.856, -87.6362],
-    [41.848, -87.642],
-  ]);
-  const northBranch = riverPts([
-    [41.8868, -87.6378],
-    [41.8895, -87.6392],
-    [41.8935, -87.6425],
-    [41.8975, -87.646],
-    [41.903, -87.65],
-    [41.91, -87.656],
-  ]);
-  const rivers = [
-    { pts: mainStem, w: 70 },
-    { pts: southBranch, w: 58 },
-    { pts: northBranch, w: 52 },
-  ];
-  const riverMat = onTop(
-    new THREE.MeshStandardMaterial({ color: "#2c463f", roughness: 0.45, metalness: 0 }),
-    2.5,
-  );
-  for (const { pts, w } of rivers) root.add(ribbon(pts, w, 0.06, riverMat));
-
-  const nearRiver = (x: number, z: number, pad: number) => {
-    const p = new THREE.Vector2(x, z);
-    for (const { pts, w } of rivers) {
-      for (let i = 1; i < pts.length; i++) {
-        if (distToSegment(p, pts[i - 1]!, pts[i]!) < w / 2 + pad) return true;
-      }
-    }
-    return false;
-  };
-
-  // Grant Park and Museum Campus lawns, with paths, trees and Buckingham Fountain.
-  const lawn = onTop(new THREE.MeshStandardMaterial({ color: "#4b7748", roughness: 1 }), 1.5);
-  const path = onTop(new THREE.MeshStandardMaterial({ color: "#a9a693", roughness: 1 }), 2);
-  for (const r of [GRANT_PARK, CAMPUS])
-    root.add(flat(r.x1 - r.x0, r.z1 - r.z0, (r.x0 + r.x1) / 2, 0.08, (r.z0 + r.z1) / 2, lawn));
+  // The river, bridges, park paths and highway interchanges are in the aerial layers.
   const fountain = geo(41.8758, -87.6189);
-  root.add(
-    flat(
-      8,
-      GRANT_PARK.z1 - GRANT_PARK.z0,
-      fountain.x,
-      0.1,
-      (GRANT_PARK.z0 + GRANT_PARK.z1) / 2,
-      path,
-    ),
-  );
-  root.add(
-    flat(
-      GRANT_PARK.x1 - GRANT_PARK.x0,
-      8,
-      (GRANT_PARK.x0 + GRANT_PARK.x1) / 2,
-      0.1,
-      fountain.z,
-      path,
-    ),
-  );
-  root.add(
-    flat(
-      24,
-      GRANT_PARK.z1 - GRANT_PARK.z0,
-      -420,
-      0.1,
-      (GRANT_PARK.z0 + GRANT_PARK.z1) / 2,
-      onTop(roadMat(), 2),
-    ),
-  );
   buckingham(root, fountain.x, fountain.z, onTop, streets);
-  // North of Museum Campus the lakefront is lawn behind a seawall, not beach.
-  const seawall = onTop(new THREE.MeshStandardMaterial({ color: "#b3b0a6", roughness: 0.9 }), 2.6);
-  for (const r of LAKEFRONT) {
-    root.add(flat(r.x1 - r.x0, r.z1 - r.z0, (r.x0 + r.x1) / 2, 0.085, (r.z0 + r.z1) / 2, lawn));
-    root.add(flat(14, r.z1 - r.z0, SHORE_X - 7, 0.1, (r.z0 + r.z1) / 2, seawall));
-  }
   const bean = new THREE.Mesh(
     new THREE.SphereGeometry(1, 24, 12),
     new THREE.MeshStandardMaterial({ color: "#f2f4f6", metalness: 1, roughness: 0.06 }),
@@ -918,7 +704,7 @@ export function createSkyline(
   for (let i = 0; i < treeTarget * 3 && trees.length < treeTarget; i++) {
     const pick = treeRnd();
     const inGrant = pick < 0.6;
-    const r = inGrant ? GRANT_PARK : pick < 0.8 ? CAMPUS : LAKEFRONT[0]!;
+    const r = inGrant ? GRANT_PARK : CAMPUS;
     // Rows along the park's walks, with some loose groves.
     const row = treeRnd() < 0.6;
     let x = r.x0 + 8 + treeRnd() * (r.x1 - r.x0 - 16);
@@ -927,25 +713,36 @@ export function createSkyline(
       if (treeRnd() < 0.5) x = Math.round(x / 60) * 60 + 10;
       else z = Math.round(z / 80) * 80 + 10;
     }
-    if (Math.hypot(x - fountain.x, z - fountain.z) < 70 || nearRiver(x, z, 6)) continue;
-    if (inGrant && Math.abs(x + 420) < 20) continue;
+    if (Math.hypot(x - fountain.x, z - fountain.z) < 70 || inLake(x, z)) continue;
+
     if (r === CAMPUS && (museumHit(x, z) || x > -60)) continue;
-    if (r !== CAMPUS && !inGrant && (x < 38 || x > SHORE_X - 24)) continue;
+
     trees.push(new THREE.Vector3(x, 0, z));
   }
+  const trunks = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.27, 0.44, 5, 6),
+    new THREE.MeshStandardMaterial({ color: "#544032" }),
+    trees.length,
+  );
+  root.add(trunks);
   const crowns = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(5.5, 0),
-    new THREE.MeshStandardMaterial({ color: "#2f6a3b", roughness: 0.95, flatShading: true }),
+    new THREE.IcosahedronGeometry(5.5, 1),
+    new THREE.MeshStandardMaterial({ color: "#80ab72", roughness: 0.95, flatShading: true }),
     trees.length,
   );
   const dummy = new THREE.Object3D();
   trees.forEach((t, i) => {
     const s = 0.8 + treeRnd() * 0.6;
+    trunks.setMatrixAt(i, new THREE.Matrix4().makeTranslation(t.x, 2.5, t.z));
     dummy.position.set(t.x, 5 * s + 2, t.z);
     dummy.scale.set(s, s * 0.85, s);
     dummy.rotation.set(0, treeRnd() * 6, 0);
     dummy.updateMatrix();
     crowns.setMatrixAt(i, dummy.matrix);
+    crowns.setColorAt(
+      i,
+      new THREE.Color().setHSL(0.19 + treeRnd() * 0.1, 0.3, 0.26 + treeRnd() * 0.39),
+    );
   });
   crowns.frustumCulled = false;
   root.add(crowns);
@@ -955,9 +752,9 @@ export function createSkyline(
   if (streets > 0) driveLamps(root);
   harbor(root, coarse);
 
-  // City blocks: one instanced mesh of boxes on the ground texture's street grid.
+  // City blocks: one instanced mesh of boxes on mapped lots.
   const solids = new Solids();
-  const city = cityBlocks(occupied, nearRiver, coarse ? 1500 : 2600, aniso, windows, solids);
+  const city = cityBlocks(occupied, aniso, windows, solids);
   root.add(city);
 
   // Everything else that stands up off the ground, measured before it is merged away.
@@ -1036,49 +833,6 @@ function bake(root: THREE.Object3D) {
   }
 }
 
-function distToSegment(p: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) {
-  const abx = b.x - a.x;
-  const aby = b.y - a.y;
-  const t = THREE.MathUtils.clamp(
-    ((p.x - a.x) * abx + (p.y - a.y) * aby) / (abx * abx + aby * aby || 1),
-    0,
-    1,
-  );
-  return Math.hypot(p.x - (a.x + abx * t), p.y - (a.y + aby * t));
-}
-
-/** A flat strip along a polyline (x, z), lying just above the ground. */
-function ribbon(pts: readonly THREE.Vector2[], width: number, y: number, mat: THREE.Material) {
-  const pos: number[] = [];
-  const idx: number[] = [];
-  for (let i = 0; i < pts.length; i++) {
-    const prev = pts[Math.max(0, i - 1)]!;
-    const next = pts[Math.min(pts.length - 1, i + 1)]!;
-    const dx = next.x - prev.x;
-    const dz = next.y - prev.y;
-    const len = Math.hypot(dx, dz) || 1;
-    const nx = (-dz / len) * (width / 2);
-    const nz = (dx / len) * (width / 2);
-    const p = pts[i]!;
-    pos.push(p.x + nx, y, p.y + nz, p.x - nx, y, p.y - nz);
-    if (i > 0) {
-      const k = (i - 1) * 2;
-      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  // Winding varies with direction, so make sure every normal points up.
-  const n = geo.getAttribute("normal") as THREE.BufferAttribute;
-  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
-  const mesh = new THREE.Mesh(geo, mat);
-  (mesh.material as THREE.Material).side = THREE.DoubleSide;
-  mesh.frustumCulled = false;
-  return mesh;
-}
-
 function flat(w: number, d: number, x: number, y: number, z: number, mat: THREE.Material) {
   // Cut into pieces about 100 m across, so big lawns keep their depth precision up close.
   const mesh = new THREE.Mesh(
@@ -1088,10 +842,6 @@ function flat(w: number, d: number, x: number, y: number, z: number, mat: THREE.
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(x, y, z);
   return mesh;
-}
-
-function roadMat() {
-  return new THREE.MeshStandardMaterial({ color: "#3a4047", roughness: 0.9 });
 }
 
 function buckingham(
@@ -1127,10 +877,10 @@ function buckingham(
 
 /** Field Museum, Shedd Aquarium, Adler Planetarium and Soldier Field around the beach. */
 const MUSEUMS = {
-  field: { x: -250, z: -320, w: 200, d: 100 },
-  shedd: { x: -120, z: -600, r: 75 },
-  adler: { x: 96, z: -330, r: 30 },
-  soldier: { x: -270, z: 215, rx: 90, rz: 130 },
+  field: { x: -745, z: -262, w: 200, d: 100 },
+  shedd: { x: -464, z: -428, r: 75 },
+  adler: { x: 96, z: -293, r: 30 },
+  soldier: { x: -722, z: 158, rx: 90, rz: 130 },
 };
 
 function museumHit(x: number, z: number) {
@@ -1347,7 +1097,7 @@ function navyPier(root: THREE.Object3D, night: number) {
 /** Monroe Harbor's moored sailboats behind their breakwater, and the harbor lighthouse. */
 function harbor(root: THREE.Object3D, coarse: boolean) {
   const stone = new THREE.MeshStandardMaterial({ color: "#8a8c88", roughness: 0.95 });
-  const outer = 150 + 640;
+  const outer = -166;
   put(root, block(9, 2.4, 560), stone, outer, 0, -1470);
   put(root, block(9, 2.4, 560), stone, outer, 0, -2120);
   const light = geo(41.8894, -87.591);
@@ -1360,9 +1110,21 @@ function harbor(root: THREE.Object3D, coarse: boolean) {
 
   const rnd = rng(31);
   const slots: [number, number][] = [];
-  for (let x = 230; x < outer - 40; x += 26)
-    for (let z = -2330; z < -1290; z += 13) if (rnd() < 0.62) slots.push([x, z]);
-  const n = Math.min(slots.length, coarse ? 150 : 320);
+  for (let x = -640; x < outer - 40; x += 26)
+    for (let z = -2330; z < -1290; z += 13) if (inLake(x, z) && rnd() < 0.62) slots.push([x, z]);
+  // Fill Burnham Harbor with the staggered piers and moorings visible on final.
+  for (let z = -145; z < 780; z += 61) {
+    const from = z < 300 ? -397 : -351 + (z - 300) * 0.18;
+    const length = z < 300 ? 182 : 118;
+    put(root, block(length, 0.9, 3), stone, from + length / 2, 0, z);
+    for (let x = from; x < from + length; x += 13)
+      for (const s of [-1, 1]) if (rnd() > 0.19) slots.push([x, z + s * 6]);
+  }
+  for (let i = slots.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [slots[i], slots[j]] = [slots[j]!, slots[i]!];
+  }
+  const n = Math.min(slots.length, coarse ? 340 : 690);
   const hulls = new THREE.InstancedMesh(
     new THREE.BoxGeometry(9, 1.3, 3),
     new THREE.MeshStandardMaterial({ color: "#f4f6f8", roughness: 0.45 }),
@@ -1373,7 +1135,7 @@ function harbor(root: THREE.Object3D, coarse: boolean) {
   for (let i = 0; i < n; i++) {
     const [x, z] = slots[i]!;
     // Moored boats swing bow into the wind off the lake.
-    const yaw = (rnd() - 0.5) * 0.5;
+    const yaw = z > -400 ? Math.PI / 2 : (rnd() - 0.5) * 0.5;
     dummy.position.set(x, 0.55, z);
     dummy.rotation.set(0, yaw, 0);
     dummy.updateMatrix();
@@ -1387,36 +1149,36 @@ function harbor(root: THREE.Object3D, coarse: boolean) {
   root.add(hulls, masts);
 }
 
-/** The window texture for the instanced city: a 2x2 grid of windows, some lit. */
+/** The window texture for the instanced city: an 8x8 grid of windows, some lit. */
 function windowMaps(aniso: number) {
   const paint = document.createElement("canvas");
-  paint.width = 64;
-  paint.height = 64;
+  paint.width = 256;
+  paint.height = 256;
   const lights = document.createElement("canvas");
-  lights.width = 64;
-  lights.height = 64;
+  lights.width = 256;
+  lights.height = 256;
   const g = paint.getContext("2d");
   const lg = lights.getContext("2d");
   if (!g || !lg) return null;
   const rnd = rng(3);
   g.fillStyle = "#c5ced6";
-  g.fillRect(0, 0, 64, 64);
+  g.fillRect(0, 0, 256, 256);
   lg.fillStyle = "#000";
-  lg.fillRect(0, 0, 64, 64);
-  for (let row = 0; row < 2; row++) {
-    for (let col = 0; col < 2; col++) {
+  lg.fillRect(0, 0, 256, 256);
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
       const x0 = col * 32;
       const y0 = row * 32;
       g.fillStyle = "#8d98a2";
       g.fillRect(x0, y0, 32, 3);
       g.fillRect(x0, y0, 3, 32);
-      const lit = rnd() > 0.78;
-      g.fillStyle = lit ? "#d7e7f4" : "#1c2934";
+      const lit = rnd() > 0.64;
+      g.fillStyle = tint("#354961", 0.56 + rnd() * 1.5);
       g.fillRect(x0 + 6, y0 + 5, 20, 22);
       g.fillStyle = "rgba(255,255,255,0.2)";
       g.fillRect(x0 + 6, y0 + 5, 7, 22);
       if (lit) {
-        lg.fillStyle = "#ffc48a";
+        lg.fillStyle = rnd() > 0.7 ? "#cceaff" : "#ffc48a";
         lg.fillRect(x0 + 6, y0 + 5, 20, 22);
       }
     }
@@ -1432,14 +1194,10 @@ function windowMaps(aniso: number) {
   return { map, lights: glow };
 }
 
-function inRect(r: Rect, x: number, z: number, pad: number) {
-  return x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad;
-}
-
 /** Sodium lamps along both sides of Lake Shore Drive, lit after sundown. */
 function driveLamps(root: THREE.Object3D) {
   const zs: number[] = [];
-  for (let z = -5200; z <= 3000; z += 42) zs.push(z);
+  for (let z = DRIVE[1]; z <= DRIVE[3]; z += 42) zs.push(z);
   const lamps = new THREE.InstancedMesh(
     new THREE.SphereGeometry(0.8, 6, 4),
     new THREE.MeshBasicMaterial({ color: "#ffc27a", toneMapped: false }),
@@ -1449,17 +1207,22 @@ function driveLamps(root: THREE.Object3D) {
   let i = 0;
   for (const z of zs) {
     for (const x of [-31, -5])
-      lamps.setMatrixAt(i++, m.makeTranslation(x, 9, z + (x > -20 ? 21 : 0)));
+      lamps.setMatrixAt(
+        i++,
+        m.makeTranslation(
+          DRIVE[0] + ((DRIVE[2] - DRIVE[0]) * (z - DRIVE[1])) / (DRIVE[3] - DRIVE[1]) + x + 18,
+          9,
+          z + (x > -20 ? 21 : 0),
+        ),
+      );
   }
   lamps.frustumCulled = false;
   root.add(lamps);
 }
 
-/** Ordinary buildings, block by block, on the ground texture's street grid. */
+/** Simplified footprints. Use the very same boxes for rendering and collisions. */
 function cityBlocks(
   occupied: readonly { x: number; z: number; r: number }[],
-  nearRiver: (x: number, z: number, pad: number) => boolean,
-  cap: number,
   aniso: number,
   glow: number,
   solids: Solids,
@@ -1470,20 +1233,25 @@ function cityBlocks(
     map: maps?.map,
     emissive: new THREE.Color("#ffb56a"),
     emissiveMap: maps?.lights,
-    emissiveIntensity: glow,
-    roughness: 0.62,
-    metalness: 0.16,
+    emissiveIntensity: glow > 1 ? 0.62 : Math.max(0, glow - 0.68),
+    roughness: 0.54,
+    metalness: 0.26,
   });
   // Windows scale with each box, and roofs get plain tar and gravel instead of windows.
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vRoof;")
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying float vRoof; varying vec3 vLot; varying vec2 vPlan;",
+      )
       .replace(
         "#include <uv_vertex>",
         `#include <uv_vertex>
          vRoof = step(0.5, normal.y);
+         vPlan = uv;
+         vLot = vec3(position.y + 0.5, fract(instanceMatrix[3].x * 0.0389), instanceMatrix[1][1]);
          #ifdef USE_INSTANCING
-           vec2 facadeUv = vec2(max(instanceMatrix[0][0], instanceMatrix[2][2]), instanceMatrix[1][1]) * vec2(0.085, 0.1);
+           vec2 facadeUv = vec2(mix(instanceMatrix[0][0], instanceMatrix[2][2], abs(normal.x)), instanceMatrix[1][1]) * vec2(0.045, 0.034);
            #ifdef USE_MAP
              vMapUv *= facadeUv;
            #endif
@@ -1493,10 +1261,21 @@ function cityBlocks(
          #endif`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vRoof;")
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying float vRoof; varying vec3 vLot; varying vec2 vPlan;",
+      )
       .replace(
         "#include <map_fragment>",
-        "#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5), vRoof);",
+        `#include <map_fragment>
+        // Occlusion near the pavement and cool reflected sky high up glass towers.
+        float high = smoothstep(40., 120., vLot.z);
+        diffuseColor.rgb *= mix(.39, 1.1, sqrt(max(vLot.x,0.)));
+        diffuseColor.rgb += vec3(.039,.07,.098) * high * vLot.x * vLot.x;
+        vec2 edge = min(vPlan, 1. - vPlan);
+        float lip = 1. - smoothstep(.012,.03,min(edge.x,edge.y));
+        float tar = .18 + .32*vLot.y + .14*lip;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(tar,tar,tar*.97), vRoof);`,
       )
       .replace(
         "#include <emissivemap_fragment>",
@@ -1505,62 +1284,48 @@ function cityBlocks(
   };
 
   const rnd = rng(7);
-  const B = CITY.block;
-  const lot = B * 0.86;
-  const cols = Math.floor((CITY.x1 - CITY.x0) / B);
-  const rows = Math.floor((CITY.z1 - CITY.z0) / B);
-  type Box = { x: number; z: number; w: number; d: number; h: number; hue: number };
-  const boxes: Box[] = [];
-  const blocked = (x: number, z: number, r: number) => {
-    if (x > -45 - r) return true;
-    if (inRect(GRANT_PARK, x, z, r + 6) || inRect(CAMPUS, x, z, r + 6) || museumHit(x, z))
-      return true;
-    if (nearRiver(x, z, r + 8)) return true;
-    for (const o of occupied) if (Math.hypot(x - o.x, z - o.z) < o.r + r + 6) return true;
-    return false;
-  };
-  for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < cols; i++) {
-      const cx = CITY.x0 + (i + 0.5) * B;
-      const cz = CITY.z1 - (j + 0.5) * B;
-      const zone = ZONES.find((zn) => cx > zn.x0 && cx < zn.x1 && cz > zn.z0 && cz < zn.z1) ?? LOW;
-      const n =
-        zone === LOW
-          ? rnd() < 0.55
-            ? 1
-            : 0
-          : Math.max(1, Math.round(zone.fill * (0.6 + rnd() * 0.6)));
-      const placed: Box[] = [];
-      for (let k = 0; k < n * 4 && placed.length < n; k++) {
-        const tall = rnd() < zone.tall;
-        const w = tall ? 26 + rnd() * 20 : zone === LOW ? 14 + rnd() * 26 : 18 + rnd() * (lot / n);
-        const d = tall ? 26 + rnd() * 20 : zone === LOW ? 14 + rnd() * 26 : 18 + rnd() * (lot / n);
-        const x = cx + (rnd() - 0.5) * (lot - w);
-        const z = cz + (rnd() - 0.5) * (lot - d);
-        if (
-          placed.some(
-            (p) => Math.abs(p.x - x) < (p.w + w) / 2 + 3 && Math.abs(p.z - z) < (p.d + d) / 2 + 3,
-          )
-        )
-          continue;
-        if (blocked(x, z, Math.max(w, d) / 2)) continue;
-        const h = tall
-          ? zone.max + rnd() * (zone.tallMax - zone.max)
-          : zone.min + rnd() ** 1.6 * (zone.max - zone.min);
-        placed.push({ x, z, w, d, h, hue: rnd() });
-      }
-      boxes.push(...placed);
-    }
-  }
-  // Keep the tallest when the cap is hit, since they shape the skyline.
-  if (boxes.length > cap) {
-    boxes.sort((a, b) => b.h - a.h);
-    boxes.length = cap;
+  const boxes = [];
+  // The municipal snapshot predates several skyline additions. Clear out
+  // overlapping lots so that the modelled landmarks and BASE pads take priority.
+  for (const [x, z, w, d, stories] of lots) {
+    if (inLake(x, z) || museumHit(x, z)) continue;
+    if (occupied.some((o) => Math.abs(x - o.x) < o.r + w / 2 && Math.abs(z - o.z) < o.r + d / 2))
+      continue;
+    const core = x > -2560 && z > -4100 && z < -500;
+    const levels = stories || (core ? 3 + Math.floor(rnd() * 8) : 2 + Math.floor(rnd() * 3));
+    const h = 2 + levels * (levels > 20 ? 3.63 : 3.35);
+    boxes.push({ x, z, w, d, h, hue: rnd() });
   }
   const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, boxes.length);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
+  const units = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(),
+    new THREE.MeshStandardMaterial({ color: "#86868a", roughness: 0.78 }),
+    boxes.length,
+  );
+  let count = 0;
   boxes.forEach((b, i) => {
+    // Elevator penthouses are solid too, so final approach can clear them.
+    if (b.h > 22 && Math.min(b.w, b.d) > 14) {
+      const x = b.x + b.w * (b.hue - 0.5) * 0.5;
+      const z = b.z + b.d * 0.12;
+      const w = b.w * 0.32,
+        d = b.d * 0.26,
+        h = Math.min(5, b.h * 0.08);
+      dummy.position.set(x, b.h + h / 2, z);
+      dummy.scale.set(w, h, d);
+      dummy.updateMatrix();
+      units.setMatrixAt(count++, dummy.matrix);
+      solids.add({
+        x0: x - w / 2,
+        x1: x + w / 2,
+        z0: z - d / 2,
+        z1: z + d / 2,
+        y0: b.h,
+        y1: b.h + h,
+      });
+    }
     solids.add({
       x0: b.x - b.w / 2,
       x1: b.x + b.w / 2,
@@ -1581,7 +1346,8 @@ function cityBlocks(
     else color.setHSL(0.57, 0.08, 0.3 + k * 0.22);
     inst.setColorAt(i, color);
   });
-  inst.frustumCulled = false;
+  units.count = count;
+  inst.add(units);
   inst.instanceMatrix.needsUpdate = true;
   if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   return inst;

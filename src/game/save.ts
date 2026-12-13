@@ -12,7 +12,7 @@ export function defaultSave(): Save {
     altitudeFt: DEFAULT_EXIT_FT,
     hopFt: DEFAULT_HOP_FT,
     malPct: DEFAULT_MAL_PCT,
-    light: "day",
+    light: "golden",
     ride: "plane",
     roof: "southloop",
     suit: "rig",

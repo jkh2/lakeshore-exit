@@ -1,3 +1,4 @@
+import { cloudFallback, highClouds } from "./highClouds";
 import * as THREE from "three";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 import type { Glow } from "./glow";
@@ -8,7 +9,13 @@ type Rgb = readonly [number, number, number];
 export type LightPreset = {
   /** Toward the sun. */
   sun: THREE.Vector3;
-  sky: { turbidity: number; rayleigh: number; mieCoefficient: number; mieDirectionalG: number; gain: number };
+  sky: {
+    turbidity: number;
+    rayleigh: number;
+    mieCoefficient: number;
+    mieDirectionalG: number;
+    gain: number;
+  };
   /** Display-space haze shared by fog, the sky's horizon band, the lake and the clouds. */
   haze: Rgb;
   /** How much warmer the haze glows just above the horizon toward the sun. */
@@ -51,7 +58,13 @@ function sunAt(elevation: number, azimuth: number) {
 const PRESETS: Record<Light, LightPreset> = {
   day: {
     sun: new THREE.Vector3(-0.62, 0.5, 0.3).normalize(),
-    sky: { turbidity: 3.2, rayleigh: 1.25, mieCoefficient: 0.0035, mieDirectionalG: 0.82, gain: 0.36 },
+    sky: {
+      turbidity: 3.2,
+      rayleigh: 1.25,
+      mieCoefficient: 0.0035,
+      mieDirectionalG: 0.82,
+      gain: 0.36,
+    },
     haze: [0.8, 0.85, 0.9],
     hazeSun: [1, 1, 1],
     skyTint: [1, 1, 1],
@@ -70,19 +83,28 @@ const PRESETS: Record<Light, LightPreset> = {
     lake: 1,
     windows: 0.4,
     streets: 0,
-    glow: { threshold: 0.96, knee: 0.04, strength: 0.5, saturation: 1.04, contrast: 1.03, vignette: 0.12, lift: [0, 0, 0], gain: [1, 1, 1] },
+    glow: {
+      threshold: 0.96,
+      knee: 0.04,
+      strength: 0.5,
+      saturation: 1.04,
+      contrast: 1.03,
+      vignette: 0.12,
+      lift: [0, 0, 0],
+      gain: [1, 1, 1],
+    },
   },
   golden: {
-    sun: sunAt(7, 291),
+    sun: sunAt(6, 309),
     sky: { turbidity: 3.6, rayleigh: 1.9, mieCoefficient: 0.004, mieDirectionalG: 0.8, gain: 0.5 },
-    haze: [0.86, 0.78, 0.72],
+    haze: [0.87, 0.73, 0.65],
     hazeSun: [1.14, 0.98, 0.8],
     skyTint: [1, 0.94, 1.08],
     sunColor: "#ffbe86",
     sunIntensity: 2.3,
     hemiSky: "#b9c3dc",
     hemiGround: "#5a4c42",
-    hemiIntensity: 0.42,
+    hemiIntensity: 0.65,
     exposure: 1.18,
     env: 0.8,
     cloudLit: [1.0, 0.76, 0.56],
@@ -93,10 +115,19 @@ const PRESETS: Record<Light, LightPreset> = {
     lake: 0.8,
     windows: 0.7,
     streets: 0,
-    glow: { threshold: 0.93, knee: 0.05, strength: 0.5, saturation: 1.06, contrast: 1.04, vignette: 0.18, lift: [0.012, 0.004, 0], gain: [1.02, 1, 0.97] },
+    glow: {
+      threshold: 0.93,
+      knee: 0.05,
+      strength: 0.5,
+      saturation: 1.06,
+      contrast: 1.04,
+      vignette: 0.18,
+      lift: [0.012, 0.004, 0],
+      gain: [1.02, 1, 0.97],
+    },
   },
   dusk: {
-    sun: sunAt(1.2, 296),
+    sun: sunAt(2.4, 303),
     sky: { turbidity: 2.4, rayleigh: 2.2, mieCoefficient: 0.004, mieDirectionalG: 0.78, gain: 1.1 },
     haze: [0.6, 0.5, 0.56],
     hazeSun: [1.3, 0.92, 0.62],
@@ -116,7 +147,16 @@ const PRESETS: Record<Light, LightPreset> = {
     lake: 0.5,
     windows: 1.6,
     streets: 0.6,
-    glow: { threshold: 0.88, knee: 0.06, strength: 0.8, saturation: 1.08, contrast: 1.05, vignette: 0.24, lift: [0, 0.004, 0.02], gain: [1, 0.99, 1.02] },
+    glow: {
+      threshold: 0.88,
+      knee: 0.06,
+      strength: 0.8,
+      saturation: 1.08,
+      contrast: 1.05,
+      vignette: 0.24,
+      lift: [0, 0.004, 0.02],
+      gain: [1, 0.99, 1.02],
+    },
   },
 };
 
@@ -127,7 +167,12 @@ const SKY = { ...PRESETS.day.sky };
 // three.js applies fog after tone mapping, so the haze that ties ground, lake and
 // sky together is a display-space color shared by all three.
 export const HAZE_SRGB = new THREE.Vector3(...PRESETS.day.haze);
-export const HAZE_DISPLAY = new THREE.Color().setRGB(HAZE_SRGB.x, HAZE_SRGB.y, HAZE_SRGB.z, THREE.SRGBColorSpace);
+export const HAZE_DISPLAY = new THREE.Color().setRGB(
+  HAZE_SRGB.x,
+  HAZE_SRGB.y,
+  HAZE_SRGB.z,
+  THREE.SRGBColorSpace,
+);
 
 /** Tints for the time of day that shaders read when they are built. */
 export const TINT = {
@@ -182,7 +227,12 @@ function clamp01(n: number) {
 function skyRadiance(dir: THREE.Vector3, sun: THREE.Vector3) {
   const totalRayleigh = [5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5];
   const mieConst = [1.8399918514433978e14, 2.7798023919660528e14, 4.0790479543861094e14];
-  const sunE = 1000 * Math.max(0, 1 - Math.exp(-((1.6110731556870734 - Math.acos(Math.max(-1, Math.min(1, sun.y)))) / 1.5)));
+  const sunE =
+    1000 *
+    Math.max(
+      0,
+      1 - Math.exp(-((1.6110731556870734 - Math.acos(Math.max(-1, Math.min(1, sun.y)))) / 1.5)),
+    );
   const mieC = 0.434 * (0.2 * SKY.turbidity * 1e-17);
   const zen = Math.acos(Math.max(0, dir.y));
   const inv = 1 / (Math.cos(zen) + 0.15 * Math.pow(93.885 - (zen * 180) / Math.PI, -1.253));
@@ -230,10 +280,10 @@ export function createAtmosphere(renderer: THREE.WebGLRenderer): Atmosphere {
   u.mieCoefficient!.value = SKY.mieCoefficient;
   u.mieDirectionalG!.value = SKY.mieDirectionalG;
   (u.sunPosition!.value as THREE.Vector3).copy(SUN_DIR);
-  u.cloudCoverage!.value = 0.32;
+  u.cloudCoverage!.value = 0.49;
   u.cloudDensity!.value = 0.5;
   u.cloudElevation!.value = 0.55;
-  u.cloudScale!.value = 0.00016;
+  u.cloudScale!.value = 0.00038;
 
   const hazeV = new THREE.Vector3();
   const probe = new THREE.Vector3();
@@ -256,24 +306,65 @@ export function createAtmosphere(renderer: THREE.WebGLRenderer): Atmosphere {
   u.hazeSun = { value: TINT.hazeSun.clone() };
   u.skyTint = { value: TINT.skyTint.clone() };
   u.horizonY = { value: 0 };
+  u.highField = { value: null };
+  u.highOpacity = { value: 0 };
+  let field: THREE.DataTexture | undefined;
+  let disposed = false;
+  void highClouds().then((computed) => {
+    if (disposed) return;
+    const pixels = computed ?? cloudFallback();
+    const side = Math.sqrt(pixels.length / 4);
+    field = new THREE.DataTexture(pixels, side, side);
+    field.wrapS = field.wrapT = THREE.RepeatWrapping;
+    field.magFilter = THREE.LinearFilter;
+    field.minFilter = THREE.LinearMipmapLinearFilter;
+    field.generateMipmaps = true;
+    field.needsUpdate = true;
+    u.highField!.value = field;
+    renderer.domElement.dataset.clouds = computed ? "webgpu" : "cpu";
+  });
   mat.fragmentShader =
+    "uniform sampler2D highField; uniform float highOpacity;\n" +
     "uniform float skyGain;\nuniform vec3 skyTint;\nuniform vec3 hazeColor;\nuniform vec3 hazeSun;\nuniform float horizonY;\n" +
-    mat.fragmentShader.replace(
-      "gl_FragColor = vec4( texColor, 1.0 );",
-      `gl_FragColor = vec4( texColor * skyGain * skyTint, 1.0 );`,
-    ).replace(
-      "#include <colorspace_fragment>",
-      `#include <colorspace_fragment>
-      float hz = 1.0 - smoothstep( horizonY - 0.004, horizonY + 0.12, direction.y );
+    mat.fragmentShader
+      .replace(
+        "gl_FragColor = vec4( texColor, 1.0 );",
+        `gl_FragColor = vec4( texColor * skyGain * skyTint, 1.0 );`,
+      )
+      .replace(
+        "#include <colorspace_fragment>",
+        `#include <colorspace_fragment>
+      float hz = 1.0 - smoothstep( horizonY - 0.03, horizonY + 0.20, direction.y );
       vec3 sunDir = vSunDirection;
       // A low sun keeps its disc and glow instead of sinking into the haze band.
-      hz *= 1.0 - smoothstep( 0.93, 0.9995, dot( direction, sunDir ) );
+      hz *= 1.0 - smoothstep( 0.999, 0.99999, dot( direction, sunDir ) );
       vec2 flatDir = normalize( direction.xz + 1e-5 );
       vec2 flatSun = normalize( sunDir.xz + 1e-5 );
       float toward = pow( max( dot( flatDir, flatSun ), 0.0 ), 3.0 ) * smoothstep( horizonY, horizonY + 0.05, direction.y );
       vec3 haze = hazeColor * mix( vec3( 1.0 ), hazeSun, toward );
-      gl_FragColor.rgb = mix( gl_FragColor.rgb, haze, hz * hz * ( 3.0 - 2.0 * hz ) );`,
-    );
+      gl_FragColor.rgb = mix( gl_FragColor.rgb, haze, hz * hz * ( 3.0 - 2.0 * hz ) );
+      float lightCos = clamp(dot(direction,sunDir),0.,1.);
+      float lowSun = 1. - smoothstep(.16,.48,sunDir.y);
+      // Warm circumsolar bloom and a cool upper sky in the last light.
+      vec3 skyColor = gl_FragColor.rgb;
+      float dusk = smoothstep(.01,.34,direction.y)*lowSun;
+      skyColor *= mix(vec3(1.),vec3(.69,.78,.98),dusk);
+      float lift = smoothstep(horizonY, .053, direction.y);
+      float height = smoothstep(0.,.38,direction.y);
+      vec3 gradient = mix(vec3(1.,.55,.31),vec3(.17,.32,.56),pow(height,.45));
+      gradient *= mix(.63,1.,smoothstep(0.,.09,sunDir.y));
+      skyColor = mix(skyColor,gradient,lowSun*lift*.63);
+      skyColor += lowSun*lift*vec3(.24,.114,.026)*pow(lightCos,40.);
+      vec2 uvCloud = direction.xz * vec2(.055,.11)/(max(direction.y,0.)+.055);
+      vec2 weather = texture2D(highField,uvCloud+time*vec2(.001,.00023)).rg;
+      float veil = smoothstep(.42,.66,weather.r)*smoothstep(.01,.16,direction.y);
+      vec3 silver = mix(vec3(.98,.99,1.),vec3(1.,.75,.54),lowSun);
+      vec3 shadow = mix(vec3(.55,.64,.76),vec3(.37,.35,.46),lowSun);
+      float shade = clamp(1.23-weather.r*1.94 + weather.g*.74,0.,1.);
+      skyColor = mix(skyColor,mix(shadow,silver,shade),highOpacity*veil*.92);
+      skyColor += lowSun * vec3(1.,.68,.32)*(.33*pow(lightCos,880.) + 1.5*smoothstep(.999923,.99997,lightCos));
+      gl_FragColor.rgb = mix(hazeColor,skyColor,smoothstep(horizonY-.002,horizonY+.04,direction.y));`,
+      );
   mat.needsUpdate = true;
 
   const envScene = new THREE.Scene();
@@ -282,7 +373,9 @@ export function createAtmosphere(renderer: THREE.WebGLRenderer): Atmosphere {
   envSky.material = mat;
   envSky.scale.setScalar(100);
   envScene.add(envSky);
-  const groundMat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(0.045, 0.05, 0.052) });
+  const groundMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color().setRGB(0.045, 0.05, 0.052),
+  });
   const ground = new THREE.Mesh(new THREE.CircleGeometry(80, 24), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -3;
@@ -305,155 +398,14 @@ export function createAtmosphere(renderer: THREE.WebGLRenderer): Atmosphere {
     },
     update(time: number) {
       u.time!.value = time;
+      if (field) u.highOpacity!.value = Math.min(1, u.highOpacity!.value + 0.16);
     },
     dispose() {
+      disposed = true;
+      field?.dispose();
       envRT.dispose();
     },
   };
-}
-
-// Fake aerial view of a city grid: blocks of rooftops, alleys, parking and parks.
-export function cityTexture(seed: number, size: number, blocks: number, aniso: number) {
-  const c = document.createElement("canvas");
-  c.width = size;
-  c.height = size;
-  const g = c.getContext("2d");
-  if (!g) return null;
-  const rnd = rng(seed);
-  const s = size / 1024;
-  g.fillStyle = "#4a4f55";
-  g.fillRect(0, 0, size, size);
-  const cell = size / blocks;
-  const street = cell * 0.13;
-  const roofs = ["#6d6a66", "#7a746c", "#5d6268", "#8a8580", "#9a9288", "#55585c", "#a39d93", "#6b5d52", "#7c6f63", "#5f5a55"];
-  const greens = ["#3f5f37", "#4a6b3e", "#36532f", "#56743f"];
-  const pick = <T,>(arr: T[]) => arr[Math.floor(rnd() * arr.length)] as T;
-  for (let by = 0; by < blocks; by++) {
-    for (let bx = 0; bx < blocks; bx++) {
-      const x0 = bx * cell + street / 2;
-      const y0 = by * cell + street / 2;
-      const w = cell - street;
-      const h = cell - street;
-      const kind = rnd();
-      if (kind < 0.08) {
-        g.fillStyle = pick(greens);
-        g.fillRect(x0, y0, w, h);
-        for (let i = 0; i < 40; i++) {
-          g.fillStyle = rnd() > 0.5 ? "rgba(30,52,28,0.7)" : "rgba(70,100,52,0.6)";
-          g.beginPath();
-          g.arc(x0 + rnd() * w, y0 + rnd() * h, (3 + rnd() * 7) * s, 0, Math.PI * 2);
-          g.fill();
-        }
-        continue;
-      }
-      if (kind < 0.15) {
-        g.fillStyle = "#575c61";
-        g.fillRect(x0, y0, w, h);
-        g.fillStyle = "rgba(220,224,228,0.25)";
-        for (let row = 0; row < 6; row++) g.fillRect(x0 + 4 * s, y0 + (row + 0.5) * (h / 6), w - 8 * s, 1 * s);
-        for (let i = 0; i < 60; i++) {
-          g.fillStyle = pick(["#c9ccd0", "#2b2e33", "#8b1e1e", "#e4e6e8", "#3c4a5c"]);
-          g.fillRect(x0 + rnd() * (w - 6 * s), y0 + Math.floor(rnd() * 6 + 0.2) * (h / 6) + 2 * s, 3 * s, 5 * s);
-        }
-        continue;
-      }
-      // Alley down the middle, lots on both sides.
-      g.fillStyle = "#3f4348";
-      g.fillRect(x0, y0, w, h);
-      const tall = kind > 0.85;
-      const cols = tall ? 2 : 3 + Math.floor(rnd() * 4);
-      const half = (h - 4 * s) / 2;
-      for (const side of [0, 1]) {
-        const ly = y0 + side * (half + 4 * s);
-        let lx = x0;
-        for (let i = 0; i < cols; i++) {
-          const lw = i === cols - 1 ? x0 + w - lx : (w / cols) * (0.75 + rnd() * 0.5);
-          const roof = pick(roofs);
-          g.fillStyle = roof;
-          const inset = (1 + rnd() * 2) * s;
-          g.fillRect(lx + inset, ly + inset, lw - inset * 2, half - inset * 2);
-          g.fillStyle = "rgba(255,255,255,0.12)";
-          g.fillRect(lx + inset, ly + inset, lw - inset * 2, 2 * s);
-          g.fillStyle = "rgba(0,0,0,0.18)";
-          g.fillRect(lx + inset, ly + half - inset - 3 * s, lw - inset * 2, 3 * s);
-          const units = Math.floor(rnd() * 4);
-          for (let k = 0; k < units; k++) {
-            g.fillStyle = rnd() > 0.5 ? "#b9bcbf" : "#8e9296";
-            g.fillRect(lx + inset + rnd() * (lw - 12 * s), ly + inset + rnd() * (half - 12 * s), (3 + rnd() * 5) * s, (3 + rnd() * 5) * s);
-          }
-          lx += lw;
-          if (lx >= x0 + w - 2) break;
-        }
-      }
-      // Street trees along the curb.
-      for (let i = 0; i < 18; i++) {
-        if (rnd() > 0.6) continue;
-        const along = rnd();
-        const edge = Math.floor(rnd() * 4);
-        const tx = edge < 2 ? x0 + along * w : edge === 2 ? x0 - 2 * s : x0 + w + 2 * s;
-        const ty = edge >= 2 ? y0 + along * h : edge === 0 ? y0 - 2 * s : y0 + h + 2 * s;
-        g.fillStyle = pick(["rgba(52,84,44,0.85)", "rgba(64,96,50,0.85)", "rgba(44,70,40,0.85)"]);
-        g.beginPath();
-        g.arc(tx, ty, (2.5 + rnd() * 3) * s, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-  }
-  // Lane paint down the middle of each street.
-  g.fillStyle = "rgba(225,205,140,0.35)";
-  for (let i = 0; i <= blocks; i++) {
-    g.fillRect(i * cell - 0.5 * s, 0, 1 * s, size);
-    g.fillRect(0, i * cell - 0.5 * s, size, 1 * s);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = aniso;
-  return tex;
-}
-
-/** Streetlights on cityTexture's street grid, for an emissive map: a sodium glow along each street, brighter at the lamps. */
-export function streetLights(blocks: number, aniso: number) {
-  const size = 512;
-  const c = document.createElement("canvas");
-  c.width = size;
-  c.height = size;
-  const g = c.getContext("2d");
-  if (!g) return null;
-  const rnd = rng(21);
-  const cell = size / blocks;
-  const street = cell * 0.13;
-  g.fillStyle = "#000";
-  g.fillRect(0, 0, size, size);
-  g.fillStyle = "rgba(255,140,50,0.07)";
-  for (let i = 0; i <= blocks; i++) {
-    g.fillRect(i * cell - street / 2, 0, street, size);
-    g.fillRect(0, i * cell - street / 2, size, street);
-  }
-  for (let i = 0; i <= blocks; i++) {
-    for (let t = 0; t < size; t += cell / 5) {
-      for (const side of [-0.4, 0.4]) {
-        const a = i * cell + side * street;
-        for (const [x, y] of [
-          [a, t + rnd() * 3],
-          [t + rnd() * 3, a],
-        ] as const) {
-          if (rnd() < 0.3) continue;
-          g.fillStyle = rnd() > 0.2 ? "#ffb257" : "#fff1cf";
-          g.globalAlpha = 0.5 + rnd() * 0.5;
-          g.fillRect(x - 1, y - 1, 2, 2);
-        }
-      }
-    }
-  }
-  g.globalAlpha = 1;
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = aniso;
-  return tex;
 }
 
 export function valueNoise(seed: number) {
@@ -481,7 +433,11 @@ export function valueNoise(seed: number) {
   };
 }
 
-export function createWaterMaterial(normals: THREE.Texture, haze: THREE.Color, zenith: THREE.Color, shoreX: number) {
+export function createWaterMaterial(
+  normals: THREE.Texture,
+  haze: THREE.Color,
+  zenith: THREE.Color,
+) {
   normals.wrapS = THREE.RepeatWrapping;
   normals.wrapT = THREE.RepeatWrapping;
   const uniforms = {
@@ -497,44 +453,49 @@ export function createWaterMaterial(normals: THREE.Texture, haze: THREE.Color, z
     uZenith: { value: new THREE.Vector3(zenith.r, zenith.g, zenith.b) },
     uFogNear: { value: 400 },
     uFogFar: { value: 14000 },
-    uShore: { value: shoreX },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
     fog: false,
-    vertexShader: `varying vec3 vWorld;
+    vertexShader: `varying vec3 vWorld; varying float vShallows;
       void main(){
         vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorld = wp.xyz;
+        vWorld = wp.xyz; vShallows = uv.x;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
-    fragmentShader: `varying vec3 vWorld;
+    fragmentShader: `varying vec3 vWorld; varying float vShallows;
       uniform float uTime; uniform vec3 uSun; uniform vec3 uGlint; uniform vec3 uFoam; uniform float uLake; uniform vec3 uCam; uniform sampler2D uNormals;
-      uniform vec3 uHaze; uniform vec3 uFogColor; uniform vec3 uZenith; uniform float uFogNear; uniform float uFogFar; uniform float uShore;
+      uniform vec3 uHaze; uniform vec3 uFogColor; uniform vec3 uZenith; uniform float uFogNear; uniform float uFogFar;
       vec3 nrm(vec2 p){ return texture2D(uNormals, p).rgb * 2.0 - 1.0; }
       void main(){
         vec3 toCam = uCam - vWorld;
         float dist = length(toCam);
         vec3 view = toCam / dist;
         vec2 p = vWorld.xz;
-        vec3 t = nrm(p / 97.0 + vec2(uTime * 0.006, uTime * 0.004));
+        vec3 t = nrm(p / 785.0 + vec2(uTime*.0012, uTime*.0003))*.7 + nrm(p / 97.0 + vec2(uTime * 0.006, uTime * 0.004));
         t += nrm(p / 31.0 + vec2(-uTime * 0.011, uTime * 0.014));
         t += nrm(p / 9.0 + vec2(uTime * 0.026, -uTime * 0.019)) * 0.5;
-        float k = mix(0.42, 0.12, smoothstep(150.0, 7000.0, dist));
+        float k = mix(0.32, 0.19, smoothstep(150.0, 7000.0, dist));
         vec3 n = normalize(vec3(t.x * k, 1.0, t.y * k));
         vec3 r = reflect(-view, n);
         r.y = abs(r.y);
         vec3 skyRefl = mix(uHaze, uZenith, pow(clamp(r.y, 0.0, 1.0), 0.45));
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, view), 0.0), 5.0);
-        float deep = smoothstep(uShore + 10.0, uShore + 900.0, vWorld.x);
+        // Slow swells, short capillary detail and variable depth across the shelf.
+        float shoal = nrm(p/1270.0).r + 0.45*nrm(p/375.0).r;
+        float deep = smoothstep(5.0, 1380.0, vShallows*(1.0 + 0.48*shoal));
+        deep = mix(deep, .56, 1.0-smoothstep(-210.,-135.,vWorld.x));
+        skyRefl = mix(skyRefl, uFogColor*uFogColor*0.57,0.38);
         // Shallow water only glows teal in daylight; in low light it goes dark like the rest.
-        vec3 body = mix(vec3(0.035, 0.20, 0.22) * uLake, vec3(0.006, 0.03, 0.055), deep);
+        vec3 body = mix(vec3(0.027, 0.235, 0.25) * uLake, vec3(0.007, 0.053, 0.108), deep);
         body *= (0.55 + 0.45 * max(uSun.y, 0.0)) * uLake;
         vec3 col = mix(body, skyRefl, fres);
         float rs = max(dot(r, uSun), 0.0);
         col += uGlint * pow(rs, 900.0);
         col += uGlint * 0.0178 * pow(rs, 28.0);
-        float shore = smoothstep(uShore + 55.0, uShore - 2.0, vWorld.x);
+        float shore = (1.0 - smoothstep(0.0, 30.0, vShallows)) * (1.0 - smoothstep(104., 120., abs(p.y)));
+        float ripple = sin(vShallows*1.45 + uTime*2.2 + 1.8*sin(p.y*.21) + t.x);
+        shore *= 0.5+0.5*ripple;
         float breakers = texture2D(uNormals, p / 14.0 + vec2(uTime * 0.03, 0.0)).r;
         float foam = shore * smoothstep(0.45, 0.8, breakers + shore * 0.35) * (1.0 - smoothstep(600.0, 2500.0, dist));
         col = mix(col, uFoam, foam * 0.8);

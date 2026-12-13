@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { BEACH, COAST, HARBOR, inLake } from "./geography";
 import { createAudio } from "./audio";
 import {
   BASE_HARD_FT,
@@ -21,14 +21,20 @@ import {
   RINGS_HOP_MIN_FT,
   RING_FLOOR_FT,
   RUN_X,
-  SHORE_X,
   WIND_X,
   WIND_Z,
 } from "./constants";
 import { LOG_MAX, award } from "./logbook";
 import { loadSave, writeSave } from "./save";
 import type { Bridge, Hud, JumpMode, Outcome, Phase, Ride, Suit } from "./types";
-import { EYE_UP, PLAYER_LOOK, createBody, type BodyMode, type BodyPose, type Gesture } from "./body";
+import {
+  EYE_UP,
+  PLAYER_LOOK,
+  createBody,
+  type BodyMode,
+  type BodyPose,
+  type Gesture,
+} from "./body";
 import { CANOPY_EYE_Y, COLLAPSE_S, createCanopy, settleCanopy, togglePosition } from "./canopy";
 import { dressCabin } from "./cabin";
 import { BASE_FALL, BREAKOFF_FT, LOOKS, createFormation } from "./formation";
@@ -37,7 +43,7 @@ import { createGlow } from "./glow";
 import { scoreJump } from "./score";
 import { createShadows, type ShadowCaster } from "./shadow";
 import { createStreaks } from "./streaks";
-import { CITY, createSkyline } from "./skyline";
+import { createSkyline } from "./skyline";
 import { createAirshow } from "./airshow";
 import { createLife } from "./life";
 import { BODY_R, areaAt, canBaseFrom, createPads, lookAhead, nearestOpen, stepTo } from "./roofs";
@@ -56,7 +62,7 @@ import { createCourse, planFlat, planGates, type RingKind, type RingSpec } from 
 import type { Contact, Solid } from "./solids";
 import { FRAME_SIZE, GESTURES, MODES, PHASES, PLAYER, REC_HZ, RIDES, createTape } from "./tape";
 import { createWing, flyWing, pathPitch, wingFill, type Wing } from "./wingsuit";
-import { SUN_DIR, applyLight, cityTexture, createAtmosphere, createWaterMaterial, streetLights } from "./world";
+import { SUN_DIR, applyLight, createAtmosphere, createWaterMaterial, rng } from "./world";
 
 type TapeRef = { current: HTMLCanvasElement | null };
 
@@ -92,8 +98,8 @@ const DECK = {
 } as const;
 
 /** The title screen looks across Monroe Harbor at downtown. */
-const MENU_CAM = new THREE.Vector3(1800, 70, -1200);
-const MENU_CITY = new THREE.Vector3(-1078, 227, -2047);
+const MENU_CAM = new THREE.Vector3(490, 665, 420);
+const MENU_CITY = new THREE.Vector3(-1960, 35, -1490);
 
 function clamp(n: number, a: number, b: number) {
   return Math.max(a, Math.min(b, n));
@@ -129,45 +135,21 @@ function cabinOk(x: number, z: number) {
   return true;
 }
 
-function tile(kind: "city" | "sand" | "road") {
+function sandTexture() {
   const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext("2d");
-  if (!g) return null;
-  if (kind === "city") {
-    g.fillStyle = "#3a424a";
-    g.fillRect(0, 0, 128, 128);
-    g.fillStyle = "#5c6771";
-    g.fillRect(16, 16, 96, 96);
-    g.fillStyle = "#6e7882";
-    g.fillRect(24, 22, 36, 28);
-    g.fillRect(66, 26, 34, 22);
-    g.fillRect(22, 60, 32, 38);
-    g.fillRect(62, 64, 40, 32);
-    g.fillStyle = "#8b949e";
-    g.fillRect(30, 28, 10, 6);
-    g.fillRect(70, 72, 12, 6);
-  } else if (kind === "sand") {
-    g.fillStyle = "#e4d2a8";
-    g.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 80; i++) {
-      g.fillStyle = i % 2 ? "rgba(160,130,80,0.35)" : "rgba(255,248,230,0.3)";
-      g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
-    }
-  } else {
-    g.fillStyle = "#2a3036";
-    g.fillRect(0, 0, 128, 128);
-    g.fillStyle = "#d7c07a";
-    g.fillRect(60, 0, 6, 128);
-    g.fillStyle = "#e7eef4";
-    g.fillRect(6, 0, 3, 128);
-    g.fillRect(119, 0, 3, 128);
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  const r = rng(21);
+  g.fillStyle = "#e4d2b2";
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 12000; i++) {
+    g.fillStyle = i % 2 ? "#8062463a" : "#fff7de47";
+    g.fillRect(r() * 256, r() * 256, 1 + r() * 2, 1);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(14, 25);
   return tex;
 }
 
@@ -229,7 +211,13 @@ function groundGeo(x0: number, x1: number, z0: number, z1: number, y = 0) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute("normal", new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  geo.setAttribute(
+    "normal",
+    new THREE.Float32BufferAttribute(
+      pos.map((_, i) => (i % 3 === 1 ? 1 : 0)),
+      3,
+    ),
+  );
   geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   return geo;
@@ -252,7 +240,10 @@ function strut(
   const len = Math.hypot(dx, dy, dz) || 1;
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 6), mat);
   mesh.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len));
+  mesh.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    new THREE.Vector3(dx / len, dy / len, dz / len),
+  );
   parent.add(mesh);
   return mesh;
 }
@@ -338,14 +329,23 @@ export function mountGame(
     alpha: false,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 800 ? 1.25 : 1.6));
-  renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, false);
+  const nativeRatio = Math.min(window.devicePixelRatio || 1, window.innerWidth < 800 ? 1.25 : 1.6);
+  renderer.setPixelRatio(nativeRatio);
+  renderer.setSize(
+    canvas.clientWidth || window.innerWidth,
+    canvas.clientHeight || window.innerHeight,
+    false,
+  );
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   // The time of day sets the sun, sky and haze that everything below is built with.
   const look = applyLight(bridge.light);
   renderer.toneMappingExposure = look.exposure;
-  const post = createGlow(renderer, look.glow, window.matchMedia("(pointer: coarse)").matches ? 4 : 5);
+  const post = createGlow(
+    renderer,
+    look.glow,
+    window.matchMedia("(pointer: coarse)").matches ? 4 : 5,
+  );
 
   const scene = new THREE.Scene();
   const atmo = createAtmosphere(renderer);
@@ -370,32 +370,14 @@ export function mountGame(
   const sky = atmo.sky;
   scene.add(sky);
 
-  const aniso = renderer.capabilities.getMaxAnisotropy();
-  const cityMap = cityTexture(5, coarse ? 1024 : 2048, 8, aniso);
-  const farMap = cityTexture(9, 1024, 8, aniso);
-  const sandMap = tile("sand");
-  const roadMap = tile("road");
-  const cityW = CITY.x1 - CITY.x0;
-  const cityD = CITY.z1 - CITY.z0;
-  if (cityMap) cityMap.repeat.set(cityW / 820, cityD / 820);
-  if (farMap) farMap.repeat.set(1, 1);
-
-  const cityMat = new THREE.MeshStandardMaterial({ map: cityMap ?? undefined, color: "#d9dcdf", roughness: 0.95 });
-  // After sundown the street grid lights up under the city.
-  const streetGlow = look.streets > 0 ? streetLights(8, aniso) : null;
-  const farGlow = streetGlow?.clone() ?? null;
-  if (streetGlow) {
-    streetGlow.repeat.copy(cityMap?.repeat ?? new THREE.Vector2(cityW / 820, cityD / 820));
-    cityMat.emissive.set("#ffffff");
-    cityMat.emissiveMap = streetGlow;
-    cityMat.emissiveIntensity = look.streets;
-  }
-  const sandMat = new THREE.MeshStandardMaterial({ map: sandMap ?? undefined, color: "#e6d3aa", roughness: 1 });
-  const grassMat = new THREE.MeshStandardMaterial({ color: "#3f7a4a", roughness: 1 });
-  const roadMat = new THREE.MeshStandardMaterial({ map: roadMap ?? undefined, color: "#2c333a", roughness: 0.9 });
-  const normalTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/waternormals.jpg`);
+  const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  // The lake renders over the aerial photography with a mesh that follows
+  // the same coast samples that decide whether a jump ended in water.
+  const normalTex = new THREE.TextureLoader().load(
+    `${import.meta.env.BASE_URL}textures/waternormals.jpg`,
+  );
   normalTex.anisotropy = aniso;
-  const waterFx = createWaterMaterial(normalTex, atmo.haze, atmo.zenith, SHORE_X);
+  const waterFx = createWaterMaterial(normalTex, atmo.haze, atmo.zenith);
   const waterUniforms = waterFx.uniforms;
   // Decals on the ground draw over it without z-fighting, even kilometers away.
   const onTop = (m: THREE.Material, k: number) => {
@@ -404,48 +386,64 @@ export function mountGame(
     m.polygonOffsetUnits = -k * 4;
     return m;
   };
-  const WORLD = 120000;
-  const water = new THREE.Mesh(groundGeo(SHORE_X - 40, SHORE_X - 40 + WORLD, -WORLD, WORLD), waterFx.material);
-  water.frustumCulled = false;
-  scene.add(water);
-
-  // Beyond the near city: open country west, and the shore north and south of it.
-  const farGeo = mergeGeometries([
-    groundGeo(-WORLD, CITY.x0, -WORLD, WORLD),
-    groundGeo(CITY.x0, SHORE_X - 40, -WORLD, CITY.z0),
-    groundGeo(CITY.x0, SHORE_X - 40, CITY.z1, WORLD),
-  ]);
-  const farUv = farGeo.getAttribute("uv");
-  const farPos = farGeo.getAttribute("position");
-  for (let i = 0; i < farUv.count; i++) farUv.setXY(i, farPos.getX(i) / 1400, -farPos.getZ(i) / 1400);
-  const farLand = new THREE.Mesh(
-    farGeo,
-    new THREE.MeshStandardMaterial({
-      map: farMap ?? undefined,
-      color: "#c9cdc8",
-      roughness: 1,
-      emissive: farGlow ? "#ffffff" : "#000000",
-      emissiveMap: farGlow,
-      emissiveIntensity: look.streets * 0.8,
-    }),
+  const loader = new THREE.TextureLoader();
+  function aerial(name: string, x: number, z: number, w: number, d: number, layer: number) {
+    const map = loader.load(`${import.meta.env.BASE_URL}textures/${name}.webp`);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = Math.min(4, aniso);
+    const mat = new THREE.MeshStandardMaterial({ map, color: "#bec5cd", roughness: 1 });
+    if (layer) onTop(mat, layer);
+    const land = new THREE.Mesh(groundGeo(x, x + w, z, z + d), mat);
+    land.receiveShadow = layer > 0;
+    scene.add(land);
+  }
+  aerial("chicagoland", -52576, -48003, 72864, 87437, 0);
+  aerial("loop", -4303.69, -6106.14, 5464.82, 9108.03, 0.3);
+  aerial("campus", -2026.68, -1552.12, 2732.41, 2732.41, 0.6);
+  const lake = new THREE.BufferGeometry();
+  const points: number[] = [],
+    depth: number[] = [],
+    indices: number[] = [];
+  function strip(rows: readonly (readonly [number, number, number?])[]) {
+    for (let i = 0; i < rows.length; i++) {
+      const [z, x, end = 95000] = rows[i]!;
+      const k = points.length / 3;
+      points.push(x, 0.035, z, end, 0.035, z);
+      depth.push(0, 0, end - x, 0);
+      if (i) indices.push(k - 2, k, k - 1, k - 1, k, k + 1);
+    }
+  }
+  strip(COAST);
+  strip(HARBOR);
+  lake.setIndex(indices);
+  lake.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  lake.setAttribute("uv", new THREE.Float32BufferAttribute(depth, 2));
+  scene.add(new THREE.Mesh(lake, onTop(waterFx.material, 1)));
+  const sandMap = sandTexture();
+  const sandMat = new THREE.MeshStandardMaterial({ map: sandMap, roughness: 1 });
+  const sand = new THREE.Mesh(
+    groundGeo(BEACH.x0, BEACH.x1, BEACH.z0, BEACH.z1, 0.05),
+    onTop(sandMat, 1.5),
   );
-  farLand.frustumCulled = false;
-  scene.add(farLand);
-
-  const land = new THREE.Mesh(groundGeo(CITY.x0, CITY.x1, CITY.z0, CITY.z1), cityMat);
-  land.frustumCulled = false;
-  scene.add(land);
-  if (sandMap) sandMap.repeat.set(18, 40 * (WORLD / 3100));
-  const sand = new THREE.Mesh(groundGeo(0, SHORE_X, -WORLD, WORLD, 0.05), onTop(sandMat, 1));
-  sand.frustumCulled = false;
   scene.add(sand);
-  if (roadMap) roadMap.repeat.set(1, 80 * (WORLD / 3100));
-  const road = new THREE.Mesh(groundGeo(-29, -7, -WORLD, WORLD, 0.07), onTop(roadMat, 3));
-  road.frustumCulled = false;
-  scene.add(road);
-
-  const skyline = createSkyline(scene, { aniso, coarse, onTop, windows: look.windows, streets: look.streets });
-  const life = createLife(scene, { coarse, night: look.streets > 0, sunColor: look.sunColor, onTop });
+  const wet = new THREE.Mesh(
+    groundGeo(BEACH.x1 - 9, BEACH.x1, BEACH.z0, BEACH.z1, 0.06),
+    onTop(new THREE.MeshStandardMaterial({ color: "#bba689", roughness: 0.45 }), 2),
+  );
+  scene.add(wet);
+  const skyline = createSkyline(scene, {
+    aniso,
+    coarse,
+    onTop,
+    windows: look.windows,
+    streets: look.streets,
+  });
+  const life = createLife(scene, {
+    coarse,
+    night: look.streets > 0,
+    sunColor: look.sunColor,
+    onTop,
+  });
   const airshow = createAirshow(scene, { night: look.streets > 0, sunColor: look.sunColor });
   /** When the title screen's next jet team pass starts. */
   let showNext = 0;
@@ -455,48 +453,42 @@ export function mountGame(
   const solids = skyline.solids;
   const pads = createPads(scene, solids, { onTop, night: look.streets > 0 });
 
-  const verge = new THREE.Mesh(groundGeo(-10, 30, -WORLD, WORLD, 0.09), onTop(grassMat.clone(), 2));
-  verge.frustumCulled = false;
-  scene.add(verge);
-  const wet = new THREE.Mesh(
-    groundGeo(SHORE_X - 19, SHORE_X - 1, -WORLD, WORLD, 0.07),
-    onTop(new THREE.MeshStandardMaterial({ color: "#b7a888", roughness: 0.95 }), 2),
-  );
-  wet.frustumCulled = false;
-  scene.add(wet);
+  // Static daylight shadows cost one depth pass at load, not one per frame.
+  const city = scene.getObjectByName("skyline")!;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  sun.castShadow = true;
+  sun.target.position.set(-1500, 0, -1460);
+  scene.add(sun.target);
+  sun.position.copy(SUN_DIR).multiplyScalar(6400).add(sun.target.position);
+  Object.assign(sun.shadow.camera, {
+    left: -3900,
+    right: 3900,
+    top: 2450,
+    bottom: -2450,
+    near: 50,
+    far: 12300,
+  });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+  sun.shadow.normalBias = 1.2;
+  sun.shadow.bias = -0.0002;
+  city.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+  });
 
-  const dummy = new THREE.Object3D();
-  const treeRnd = mulberry(11);
-  const barkMat = new THREE.MeshStandardMaterial({ color: "#6a5340", roughness: 1 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: "#2d6a3e", roughness: 0.92 });
-  const treeN = 72;
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.38, 2.4, 5), barkMat, treeN);
-  const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(1.7, 4.6, 6), leafMat, treeN);
-  trunks.frustumCulled = false;
-  crowns.frustumCulled = false;
-  let trees = 0;
-  for (let i = 0; i < 160 && trees < treeN; i++) {
-    const x = -8 + treeRnd() * 36;
-    const z = -1400 + treeRnd() * 2800;
-    if (Math.abs(z) < 55 && x > 20) continue;
-    dummy.position.set(x, 1.2, z);
-    dummy.scale.set(1, 0.8 + treeRnd() * 0.7, 1);
-    dummy.rotation.set(0, 0, 0);
-    dummy.updateMatrix();
-    trunks.setMatrixAt(trees, dummy.matrix);
-    dummy.position.y = 3.4;
-    dummy.updateMatrix();
-    crowns.setMatrixAt(trees, dummy.matrix);
-    trees++;
-  }
-  trunks.count = trees;
-  crowns.count = trees;
-  trunks.instanceMatrix.needsUpdate = true;
-  crowns.instanceMatrix.needsUpdate = true;
-  scene.add(trunks, crowns);
-
-  const dark = new THREE.MeshStandardMaterial({ color: "#1b2128", roughness: 0.55, metalness: 0.25 });
-  const steel = new THREE.MeshStandardMaterial({ color: "#c5ced6", roughness: 0.35, metalness: 0.55 });
+  const dark = new THREE.MeshStandardMaterial({
+    color: "#1b2128",
+    roughness: 0.55,
+    metalness: 0.25,
+  });
+  const steel = new THREE.MeshStandardMaterial({
+    color: "#c5ced6",
+    roughness: 0.35,
+    metalness: 0.55,
+  });
   const white = new THREE.MeshStandardMaterial({ color: "#f4f7fa", roughness: 0.45 });
   const redM = new THREE.MeshStandardMaterial({ color: "#c4322a", roughness: 0.5 });
   const amberM = new THREE.MeshStandardMaterial({ color: "#e0a020", roughness: 0.5 });
@@ -537,7 +529,11 @@ export function mountGame(
 
   const plane = new THREE.Group();
   scene.add(plane);
-  const paint = new THREE.MeshStandardMaterial({ color: "#f3f6f8", roughness: 0.42, metalness: 0.22 });
+  const paint = new THREE.MeshStandardMaterial({
+    color: "#f3f6f8",
+    roughness: 0.42,
+    metalness: 0.22,
+  });
   const stripe = new THREE.MeshStandardMaterial({ color: "#c4322a", roughness: 0.48 });
   const inner = new THREE.MeshStandardMaterial({ color: "#6a737c", roughness: 0.86 });
   const floorM = new THREE.MeshStandardMaterial({ color: "#3c444c", roughness: 0.95 });
@@ -642,11 +638,17 @@ export function mountGame(
   const jumpLight = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), glow);
   jumpLight.position.set(0.95, 1.62, 0.22);
   plane.add(jumpLight);
-  const placard = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.2), labelMat("PULL BY 4,500", "#f0a202", "#141c24"));
+  const placard = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.78, 0.2),
+    labelMat("PULL BY 4,500", "#f0a202", "#141c24"),
+  );
   placard.position.set(0.98, 1.48, 0.22);
   placard.rotation.y = -Math.PI / 2;
   plane.add(placard);
-  const placard2 = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.18), labelMat("HARD DECK 2,000", "#e23d3d", "#141c24"));
+  const placard2 = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.78, 0.18),
+    labelMat("HARD DECK 2,000", "#e23d3d", "#141c24"),
+  );
   placard2.position.set(0.98, 1.24, 0.22);
   placard2.rotation.y = -Math.PI / 2;
   plane.add(placard2);
@@ -692,6 +694,10 @@ export function mountGame(
   const actor = createBody({ thirdPerson: true, look: PLAYER_LOOK });
   actor.group.visible = false;
   scene.add(actor.group);
+  // A cool sky fill keeps the pack and flight suit readable against sunset.
+  const skyFill = new THREE.DirectionalLight("#c5defe", 0.78);
+  skyFill.position.set(1, 0.85, 1);
+  scene.add(skyFill);
   const formation = createFormation(scene);
   // Phones get fewer, bigger puffs: the same clouds for less overdraw.
   const cloudField = createCloudField(scene, coarse ? 0.6 : 1);
@@ -891,7 +897,13 @@ export function mountGame(
     canopy: "none",
     needsLook: false,
     replay: null,
-    save: { bestM: save.bestM, bestScore: save.bestScore, jumps: save.jumps, rides: save.rides, goals: { ...save.goals } },
+    save: {
+      bestM: save.bestM,
+      bestScore: save.bestScore,
+      jumps: save.jumps,
+      rides: save.rides,
+      goals: { ...save.goals },
+    },
   };
 
   function persist() {
@@ -983,7 +995,8 @@ export function mountGame(
       persist();
       return;
     }
-    const pad = bridge.ride === "roof" ? (pads.list.find((p) => p.id === bridge.roof) ?? pads.list[0]) : null;
+    const pad =
+      bridge.ride === "roof" ? (pads.list.find((p) => p.id === bridge.roof) ?? pads.list[0]) : null;
     if (pad) {
       // A few steps back from the edge you came to jump, looking over it.
       const fx = -Math.sin(pad.yaw);
@@ -1146,7 +1159,11 @@ export function mountGame(
       reserve: o.usedReserve,
     });
     if (save.log.length > LOG_MAX) save.log.splice(0, save.log.length - LOG_MAX);
-    const got = award(save.goals, { ...o, score: o.score.total, jumps: save.jumps, dockedFt, pullFt }, o.n);
+    const got = award(
+      save.goals,
+      { ...o, score: o.score.total, jumps: save.jumps, dockedFt, pullFt },
+      o.n,
+    );
     o.earned = got.earned.map((g) => ({ title: g.title, license: g.license }));
     o.licensed = got.licensed;
     // A chime for a goal, the full arpeggio for a license.
@@ -1184,7 +1201,15 @@ export function mountGame(
       hot: true,
       onBeach: false,
     };
-    outcome = logJump({ ...facts, log: log.slice(), reason, score: score(facts), n: save.jumps, earned: [], licensed: null });
+    outcome = logJump({
+      ...facts,
+      log: log.slice(),
+      reason,
+      score: score(facts),
+      n: save.jumps,
+      earned: [],
+      licensed: null,
+    });
     audio.update(0, 0, 0);
     audio.death();
     persist();
@@ -1202,7 +1227,13 @@ export function mountGame(
     pos.y = roof ? roof.y1 : 0;
     vel.y = 0;
     const pad = roof ? pads.at(pos.x, pos.y, pos.z) : null;
-    const roofLabel = pad ? pad.name : roof ? (pos.x > SHORE_X ? "Navy Pier" : "a rooftop") : null;
+    const roofLabel = pad
+      ? pad.name
+      : roof
+        ? inLake(pos.x, pos.z)
+          ? "Navy Pier"
+          : "a rooftop"
+        : null;
     const facts = {
       kind: water ? ("water" as const) : ("landed" as const),
       mode,
@@ -1233,9 +1264,13 @@ export function mountGame(
     });
     if (!water) {
       save.rides += 1;
-      if (onBeach && (save.bestM === null || dist < save.bestM)) save.bestM = Math.round(dist * 10) / 10;
+      if (onBeach && (save.bestM === null || dist < save.bestM))
+        save.bestM = Math.round(dist * 10) / 10;
     }
-    if (roof) pushLog(`Down on ${roofLabel ?? "a roof"} · ${Math.round(pos.y * FT_PER_M).toLocaleString("en-US")} ft up`);
+    if (roof)
+      pushLog(
+        `Down on ${roofLabel ?? "a roof"} · ${Math.round(pos.y * FT_PER_M).toLocaleString("en-US")} ft up`,
+      );
     else pushLog(water ? "Water landing" : `Down · ${Math.round(dist)} m`);
     if (outcome) outcome.log = log.slice();
     phase = "down";
@@ -1396,7 +1431,8 @@ export function mountGame(
     deployingReserve = false;
     // A BASE rig has no reserve, so the game gives it no malfunctions either.
     const base = mode === "base";
-    mal = !base && Math.random() < malChance ? (Math.random() < 0.62 ? "streamer" : "twist") : "none";
+    mal =
+      !base && Math.random() < malChance ? (Math.random() < 0.62 ? "streamer" : "twist") : "none";
     if (wing) {
       // The canopy opens along the line you flew; the eyes come back to it.
       bodyYaw = wing.yaw;
@@ -1623,7 +1659,10 @@ export function mountGame(
     const reserveEdge = (bridge.reserve && !prevReserve) || edgeOf("KeyR");
     const endEdge = edgeOf("Escape");
     // Shift runs; on a touch screen, the stick pushed all the way out.
-    const run = source.has("ShiftLeft") || source.has("ShiftRight") || Math.hypot(bridge.moveX, bridge.moveY) > 0.92;
+    const run =
+      source.has("ShiftLeft") ||
+      source.has("ShiftRight") ||
+      Math.hypot(bridge.moveX, bridge.moveY) > 0.92;
     prevJump = bridge.jump;
     prevPull = bridge.pull;
     prevCut = bridge.cut;
@@ -1669,7 +1708,7 @@ export function mountGame(
     propR.rotation.z += dt * 42;
     southboundLight(_v1);
     waterUniforms.uTime.value = simTime;
-    waterUniforms.uCam.value.copy(camera.position);
+
     skyline.update(dt);
     life.update(simTime);
     pads.update(simTime);
@@ -1685,7 +1724,8 @@ export function mountGame(
     if (phase === "cabin" || phase === "roof" || phase === "aboard") {
       localYaw -= lookDX * sens;
       // Sitting in the helicopter's door, the head turns but the body stays facing out.
-      if (phase === "aboard" && ride === "heli") localYaw = clamp(localYaw, HELI_SEAT_YAW - 1.7, HELI_SEAT_YAW + 1.7);
+      if (phase === "aboard" && ride === "heli")
+        localYaw = clamp(localYaw, HELI_SEAT_YAW - 1.7, HELI_SEAT_YAW + 1.7);
       localPitch = clamp(localPitch - lookDY * sens, phase === "cabin" ? -1.2 : -1.4, 1.05);
     } else if (phase === "canopy" || phase === "down") {
       lookOffYaw = clamp(lookOffYaw - lookDX * sens, -1.35, 1.35);
@@ -1762,14 +1802,19 @@ export function mountGame(
       flashText = "CUT AWAY FIRST — X, THEN R";
       flashUntil = simTime + 1.5;
     }
-    if (reserveArmed && phase === "freefall" && (input.reserveEdge || input.pullEdge)) pullReserve();
+    if (reserveArmed && phase === "freefall" && (input.reserveEdge || input.pullEdge))
+      pullReserve();
     else if (phase === "freefall" && !reserveArmed && input.pullEdge) pullMain();
 
     if (phase === "freefall" && wing) {
       flyTheSuit(dt, input);
     } else if (phase === "freefall" && (mode === "base" || deadAir)) {
       baseFall(dt, input.turn, arch, dive);
-    } else if (phase === "freefall" || (phase === "malfunction" && mal === "streamer") || (phase === "deploying" && mal === "streamer")) {
+    } else if (
+      phase === "freefall" ||
+      (phase === "malfunction" && mal === "streamer") ||
+      (phase === "deploying" && mal === "streamer")
+    ) {
       bodyYaw += input.turn * 1.25 * dt;
       const diveAmt = clamp(-bodyPitch / 1.15, 0, 1);
       let terminal = 53;
@@ -1882,7 +1927,8 @@ export function mountGame(
     if (phase === "freefall" && course.next()) ringCheck();
 
     if (pos.y <= 0 && phase !== "canopy") {
-      if (phase === "deploying" && mal === "none" && deployingReserve) finishImpact("Reserve did not open in time");
+      if (phase === "deploying" && mal === "none" && deployingReserve)
+        finishImpact("Reserve did not open in time");
       else if (phase === "deploying" && mal === "none") finishImpact("Main out too low");
       else if (phase === "malfunction" || mal !== "none") finishImpact("Rode a malfunction in");
       else if (reserveArmed) finishImpact("No reserve");
@@ -1896,7 +1942,9 @@ export function mountGame(
     // BASE jumpers count the delay themselves: no audible altimeter.
     const inDanger =
       mode === "skydive" &&
-      (phase === "freefall" || phase === "malfunction" || (phase === "deploying" && mal !== "none")) &&
+      (phase === "freefall" ||
+        phase === "malfunction" ||
+        (phase === "deploying" && mal !== "none")) &&
       !openingGood;
     if (inDanger && !warnedDecision && altFt <= DECISION_FT && altFt > PULL_NOW_FT) {
       warnedDecision = true;
@@ -1943,7 +1991,11 @@ export function mountGame(
     for (let i = 0; i < ribs.length; i++) {
       const rib = ribs[i];
       if (!rib) continue;
-      rib.position.set(Math.sin(time * 6 + i) * 0.35, 1.2 + i * 0.85, Math.cos(time * 5 + i) * 0.25);
+      rib.position.set(
+        Math.sin(time * 6 + i) * 0.35,
+        1.2 + i * 0.85,
+        Math.cos(time * 5 + i) * 0.25,
+      );
       rib.rotation.z = Math.sin(time * 4 + i) * 0.4;
     }
   }
@@ -2045,7 +2097,12 @@ export function mountGame(
         heliHome.z + Math.sin(t * 0.43) * 0.25,
       );
       rideYaw = -Math.PI / 2;
-      heli.group.rotation.set(-Math.min(0.16, away * 0.05), rideYaw + Math.sin(t * 0.31) * 0.015, Math.sin(t * 0.53) * 0.02, "YXZ");
+      heli.group.rotation.set(
+        -Math.min(0.16, away * 0.05),
+        rideYaw + Math.sin(t * 0.31) * 0.015,
+        Math.sin(t * 0.53) * 0.02,
+        "YXZ",
+      );
       heli.group.updateMatrixWorld();
       rideVel.set(sp, Math.cos(t * 0.7) * 0.25 + sp * 0.08, Math.cos(t * 0.43) * 0.11);
       heli.update(dt, t, phase === "aboard" && cleared && rideT < HELI_CLEAR_S + 2.5);
@@ -2064,14 +2121,22 @@ export function mountGame(
       );
       // Baskets turn slowly as they drift.
       rideYaw = rideT * 0.012;
-      balloon.group.rotation.set(Math.sin(rideT * 0.6) * 0.006, rideYaw, Math.sin(rideT * 0.47) * 0.008, "YXZ");
+      balloon.group.rotation.set(
+        Math.sin(rideT * 0.6) * 0.006,
+        rideYaw,
+        Math.sin(rideT * 0.47) * 0.008,
+        "YXZ",
+      );
       balloon.group.updateMatrixWorld();
       rideVel.set(WIND_X, Math.cos(rideT * 0.21) * 0.25 + rise, WIND_Z);
       balloon.update(dt, simTime, burn);
       for (const f of fleet) {
         const fc = (rideT + f.phase) % 11;
         f.burn += ((fc > 8 && fc < 10.4 ? 1 : 0) - f.burn) * (1 - Math.exp(-12 * dt));
-        f.b.group.position.copy(balloon.group.position).sub(_v1.set(0, balloonRise, 0)).add(f.off);
+        f.b.group.position
+          .copy(balloon.group.position)
+          .sub(_v1.set(0, balloonRise, 0))
+          .add(f.off);
         f.b.group.position.y += Math.sin(rideT * 0.17 + f.phase) * 3;
         f.b.group.rotation.y = rideT * 0.009 + f.phase;
         f.b.update(dt, simTime, f.burn);
@@ -2185,7 +2250,10 @@ export function mountGame(
     tumbleP += spinP * dt;
     tumbleR += spinR * dt;
     const settled =
-      Math.abs(tumbleP) < 0.15 && Math.abs(tumbleR) < 0.15 && Math.abs(spinP) < 0.25 && Math.abs(spinR) < 0.25;
+      Math.abs(tumbleP) < 0.15 &&
+      Math.abs(tumbleR) < 0.15 &&
+      Math.abs(spinP) < 0.25 &&
+      Math.abs(spinR) < 0.25;
     if (stableS === null && simTime - exitTime > 0.8 && settled) {
       stableS = simTime - exitTime;
       pushLog(`Stable ${stableS.toFixed(1)} s after the exit`);
@@ -2260,7 +2328,11 @@ export function mountGame(
     } else {
       const run = course.streak();
       flashText =
-        ev === "miss" ? `MISSED · ${got} OF ${n}` : run >= 3 ? `${run} IN A ROW · ${got} OF ${n}` : `THROUGH · ${got} OF ${n}`;
+        ev === "miss"
+          ? `MISSED · ${got} OF ${n}`
+          : run >= 3
+            ? `${run} IN A ROW · ${got} OF ${n}`
+            : `THROUGH · ${got} OF ${n}`;
       flashUntil = simTime + 1.1;
     }
     if (done) pushLog(`Rings ${got} of ${n}${got === n ? " · clean sweep" : ""}`);
@@ -2351,7 +2423,8 @@ export function mountGame(
       pos.y = s.y1;
       if (phase === "canopy") finishDown(s);
       else if (wing) finishImpact("Flew the suit into a rooftop");
-      else finishImpact(phase === "freefall" ? "Went in on a rooftop" : "No open canopy over a roof");
+      else
+        finishImpact(phase === "freefall" ? "Went in on a rooftop" : "No open canopy over a roof");
       return;
     }
     pos.x = _prev.x;
@@ -2379,12 +2452,22 @@ export function mountGame(
 
   function roofPrompt() {
     if (runUp) return "RUNNING FOR THE EDGE";
-    const ahead = lookAhead(solids, pos.x, pos.y, pos.z, -Math.sin(localYaw), -Math.cos(localYaw), 6);
+    const ahead = lookAhead(
+      solids,
+      pos.x,
+      pos.y,
+      pos.z,
+      -Math.sin(localYaw),
+      -Math.cos(localYaw),
+      6,
+    );
     if (ahead.kind === "edge" && ahead.dist <= 1.5) {
       return `THE EDGE · ${Math.round(ahead.drop * FT_PER_M).toLocaleString("en-US")} FT DOWN · STEP OFF`;
     }
     if (ahead.kind === "ledge") return "A LOWER ROOF IS RIGHT BELOW — JUMP ANOTHER WAY";
-    return coarse ? "WALK TO THE EDGE · JUMP RUNS YOU OFF" : "WALK TO THE EDGE · SPACE RUNS AND JUMPS";
+    return coarse
+      ? "WALK TO THE EDGE · JUMP RUNS YOU OFF"
+      : "WALK TO THE EDGE · SPACE RUNS AND JUMPS";
   }
 
   function southboundLight(dir: THREE.Vector3) {
@@ -2422,7 +2505,10 @@ export function mountGame(
     let banner = "";
     let bannerLevel: 0 | 1 | 2 | 3 = 0;
     const openingGood = phase === "deploying" && mal === "none";
-    if (!openingGood && (phase === "freefall" || phase === "malfunction" || (phase === "deploying" && mal !== "none"))) {
+    if (
+      !openingGood &&
+      (phase === "freefall" || phase === "malfunction" || (phase === "deploying" && mal !== "none"))
+    ) {
       const malNow = phase === "malfunction" || mal !== "none";
       if (malNow && altFt <= HARD_DECK_FT) {
         banner = "HARD DECK — CUT AWAY AND PULL RESERVE";
@@ -2459,9 +2545,15 @@ export function mountGame(
     } else if (phase === "roof") {
       prompt = roofPrompt();
     } else if (phase === "aboard") {
-      if (ride === "balloon") prompt = coarse ? "FACE OUT · TAP JUMP TO GO OVER THE RIM" : "FACE OUT · SPACE CLIMBS OVER THE RIM";
+      if (ride === "balloon")
+        prompt = coarse
+          ? "FACE OUT · TAP JUMP TO GO OVER THE RIM"
+          : "FACE OUT · SPACE CLIMBS OVER THE RIM";
       else if (!cleared) prompt = "HOLD ON · THE PILOT IS SETTLING THE HOVER";
-      else prompt = coarse ? "CLEAR TO JUMP · TAP JUMP TO PUSH OFF" : "CLEAR TO JUMP · SPACE PUSHES OFF";
+      else
+        prompt = coarse
+          ? "CLEAR TO JUMP · TAP JUMP TO PUSH OFF"
+          : "CLEAR TO JUMP · SPACE PUSHES OFF";
     } else if (phase === "freefall") {
       const pullKey = coarse ? "TAP PULL" : "SPACE PULLS";
       if (wing) {
@@ -2472,10 +2564,13 @@ export function mountGame(
         else if (course.next())
           prompt = `GATES ${course.got()} OF ${course.total()} · GLIDE ${glide > 9.9 ? "10+" : glide.toFixed(1)}`;
         else prompt = `GLIDE ${glide > 9.9 ? "10+" : glide.toFixed(1)} · ${pullKey}`;
-      } else if (mode === "base") prompt = `DELAY ${(simTime - exitTime).toFixed(1)} s · ${coarse ? "TAP PULL" : "SPACE PULLS"}`;
+      } else if (mode === "base")
+        prompt = `DELAY ${(simTime - exitTime).toFixed(1)} s · ${coarse ? "TAP PULL" : "SPACE PULLS"}`;
       else if (reserveArmed) prompt = "PULL RESERVE — R OR SPACE";
-      else if (deadAir && stableS === null) prompt = coarse ? "DEAD AIR · PUSH UP TO ARCH" : "DEAD AIR · HOLD W TO ARCH";
-      else if (course.next()) prompt = `RINGS ${course.got()} OF ${course.total()} · LOOK AT THE GOLD ONE`;
+      else if (deadAir && stableS === null)
+        prompt = coarse ? "DEAD AIR · PUSH UP TO ARCH" : "DEAD AIR · HOLD W TO ARCH";
+      else if (course.next())
+        prompt = `RINGS ${course.got()} OF ${course.total()} · LOOK AT THE GOLD ONE`;
       else if (deadAir) prompt = `DELAY ${(simTime - exitTime).toFixed(1)} s · ${pullKey}`;
       else if (docked) prompt = "DOCKED · HOLD ON UNTIL BREAK-OFF";
       else if (formation.active()) {
@@ -2501,7 +2596,8 @@ export function mountGame(
       // Close over a marked roof, it is the target.
       const pad = padBelow();
       const padAbove = pad ? pos.y - pad.y : Infinity;
-      const onPad = pad !== null && Math.hypot(pad.x - pos.x, pad.z - pos.z) < 220 && padAbove < 260;
+      const onPad =
+        pad !== null && Math.hypot(pad.x - pos.x, pad.z - pos.z) < 220 && padAbove < 260;
       if (onPad && padAbove < 160 && !facingLake) prompt = "FACE THE LAKE — LAND INTO THE WIND";
       else if (onPad && padAbove < 30) prompt = "FLARE — HOLD S";
       else if (onPad) prompt = `ON FINAL · ${pad.name.toUpperCase()}`;
@@ -2545,7 +2641,13 @@ export function mountGame(
     const dz = lzPos.z - pos.z;
     const want = Math.atan2(-dx, -dz);
     const faceYaw =
-      phase === "roof" ? localYaw : phase === "aboard" ? rideYaw + localYaw : phase === "freefall" ? bodyYaw : heading;
+      phase === "roof"
+        ? localYaw
+        : phase === "aboard"
+          ? rideYaw + localYaw
+          : phase === "freefall"
+            ? bodyYaw
+            : heading;
     const rel = Math.atan2(Math.sin(want - faceYaw), Math.cos(want - faceYaw));
 
     camera.updateMatrixWorld();
@@ -2562,7 +2664,9 @@ export function mountGame(
     hud.altitudeFt = altFt;
     hud.fallMph = Math.max(0, -vel.y) * MPH_PER_MPS;
     hud.groundMph =
-      phase === "cabin" || phase === "menu" ? planeVel.length() * MPH_PER_MPS : Math.hypot(vel.x, vel.z) * MPH_PER_MPS;
+      phase === "cabin" || phase === "menu"
+        ? planeVel.length() * MPH_PER_MPS
+        : Math.hypot(vel.x, vel.z) * MPH_PER_MPS;
     hud.compassDeg = ((THREE.MathUtils.radToDeg(-yaw) % 360) + 360) % 360;
     hud.banner = banner;
     hud.bannerLevel = bannerLevel;
@@ -2588,7 +2692,7 @@ export function mountGame(
         at.x *= k;
         at.y *= k;
       }
-      hud.baseU = clamp(at.x * 0.5 + 0.5, 0.06, 0.94);
+      hud.baseU = clamp(at.x * 0.5 + 0.5, 0.14, 0.86);
       hud.baseV = clamp(-at.y * 0.5 + 0.5, 0.1, 0.86);
       hud.baseLabel = label;
     };
@@ -2596,7 +2700,10 @@ export function mountGame(
     if (ring) {
       const dist = ring.c.distanceTo(camera.position);
       // The marker's circle sits in the middle of the hole: aim there.
-      marker(_base.copy(ring.c), `${wing ? "GATE" : "RING"} ${course.index() + 1} · ${Math.round(dist)} m`);
+      marker(
+        _base.copy(ring.c),
+        `${wing ? "GATE" : "RING"} ${course.index() + 1} · ${Math.round(dist)} m`,
+      );
     } else if (phase === "freefall" && formation.active() && !docked) {
       formation.center(_base);
       const dist = _base.distanceTo(camera.position);
@@ -2604,7 +2711,8 @@ export function mountGame(
     } else if (phase === "canopy") {
       const pad = padBelow();
       const d = pad ? Math.hypot(pad.x - pos.x, pad.z - pos.z) : 0;
-      if (pad && d > 18) marker(_base.set(pad.x, pad.y, pad.z), `${pad.name.toUpperCase()} ${Math.round(d)} m`);
+      if (pad && d > 18)
+        marker(_base.set(pad.x, pad.y, pad.z), `${pad.name.toUpperCase()} ${Math.round(d)} m`);
     }
     hud.dzVisible =
       phase === "freefall" ||
@@ -2621,16 +2729,17 @@ export function mountGame(
       ? {
           shot: director.shot().title,
           speed: director.speed(),
-          progress: clamp((director.time() - director.start) / Math.max(1, director.end - director.start), 0, 1),
+          progress: clamp(
+            (director.time() - director.start) / Math.max(1, director.end - director.start),
+            0,
+            1,
+          ),
           // From the eyes: aboard a ride the physics point stays where you boarded.
           altFt: Math.max(0, shown[PLAYER.at.eye + 1]! - EYE_UP) * FT_PER_M,
         }
       : null;
     hud.canopy = flying;
-    hud.needsLook =
-      !coarse &&
-      phase !== "menu" &&
-      document.pointerLockElement !== canvas;
+    hud.needsLook = !coarse && phase !== "menu" && document.pointerLockElement !== canvas;
     if (tape.current && phase !== "menu") drawTape(tape.current, altFt, DECK[mode]);
     onFrame(hud);
   }
@@ -2649,21 +2758,62 @@ export function mountGame(
   }
 
   function frameCamera() {
-    skyFollow();
+    actor.group.visible = false;
     if (phase === "menu") {
-      // Title shot: drifting over the harbor with downtown ahead.
+      // Title shot looking northwest over Museum Campus.
+      const t = reduce ? 0 : simTime;
       camera.position.set(
-        MENU_CAM.x + Math.sin(simTime * 0.031) * 90,
-        MENU_CAM.y + Math.sin(simTime * 0.047) * 12,
-        MENU_CAM.z + Math.sin(simTime * 0.023) * 220,
+        MENU_CAM.x + Math.sin(t * 0.031) * 90,
+        MENU_CAM.y + Math.sin(t * 0.047) * 12,
+        MENU_CAM.z + Math.sin(t * 0.023) * 220,
       );
-      camera.lookAt(MENU_CITY);
+      const portrait = camera.aspect < 1;
+      camera.lookAt(portrait ? _v1.set(-1540, -550, -1780) : MENU_CITY);
       // About 76 degrees across whatever the screen's shape, with the skyline right of the menu.
-      camera.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(0.66) / camera.aspect)), 30, 75);
+      camera.fov = clamp(
+        THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(0.635) / camera.aspect)),
+        32,
+        70,
+      );
       camera.updateProjectionMatrix();
+      // The same fully articulated jumper used in replays falls alongside the
+      // title camera. The live suit selection changes the silhouette here too.
+      const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const distance = (portrait ? 2.55 : 3.6) / (half * camera.aspect);
+      _v3
+        .set((portrait ? 0.02 : 0.36) * half * camera.aspect, (portrait ? 0.32 : -0.2) * half, -1)
+        .multiplyScalar(distance)
+        .applyQuaternion(camera.quaternion)
+        .add(camera.position);
+      _v3.y += Math.sin(t * 1.33) * 0.055;
+      _q.setFromEuler(
+        _e.set(
+          0.1,
+          camera.rotation.y + 0.32 + 0.08 * Math.sin(t * 0.54),
+          -0.06 + 0.08 * Math.sin(t * 0.85),
+          "YXZ",
+        ),
+      );
+      actorFrame.compose(_v3, _q, one);
+      actorPose.mode = "freefall";
+      actorPose.turn = actorPose.forward = 0;
+      actorPose.flare = 0;
+      actorPose.lean = 1;
+      actorPose.time = t;
+      actorPose.air = 52;
+      actorPose.wing = bridge.suit === "wing" ? 1 : 0;
+      actorPose.gesture = null;
+      actorPose.reaching = false;
+      actorPose.trackAmt = 0.22;
+      actorPose.leftHand = actorPose.rightHand = null;
+      actor.update(actorFrame, actorPose, 0.08);
       return;
     }
     if (phase === "cabin") {
+      if (camera.fov !== 72) {
+        camera.fov = 72;
+        camera.updateProjectionMatrix();
+      }
       const bob = Math.sin(walk) * 0.018 * (Math.abs(Math.sin(walk)) > 0 ? 1 : 0);
       _v3.set(riderX, 1.5 + bob, riderZ);
       if (inDoor && !reduce) {
@@ -2728,7 +2878,8 @@ export function mountGame(
       camera.position.y += Math.sin(simTime * 41) * shock * 0.07;
     }
     camera.quaternion.setFromEuler(_e);
-    let targetFov = phase === "freefall" || phase === "malfunction" ? 74 + Math.min(air, 80) * 0.1 : 72;
+    let targetFov =
+      phase === "freefall" || phase === "malfunction" ? 74 + Math.min(air, 80) * 0.1 : 72;
     // A flying suit gets a wider view, for the speed and to keep the wings in sight.
     if (wing && phase === "freefall") targetFov += 6 * wingFill(wing);
     if (Math.abs(camera.fov - targetFov) > 0.25) {
@@ -2792,7 +2943,9 @@ export function mountGame(
         bodyInv.copy(bodyFrame).invert();
         const zs = [clamp(riderZ - 0.32, 0.3, 1.6), clamp(riderZ + 0.32, 0.3, 1.6)];
         const barY = Math.min(bar.position.y, 1.5);
-        const pts = zs.map((z) => plane.localToWorld(new THREE.Vector3(1.22, barY, z)).applyMatrix4(bodyInv));
+        const pts = zs.map((z) =>
+          plane.localToWorld(new THREE.Vector3(1.22, barY, z)).applyMatrix4(bodyInv),
+        );
         const [a, b] = pts as [THREE.Vector3, THREE.Vector3];
         const left = a.x < b.x ? a : b;
         const right = a.x < b.x ? b : a;
@@ -2864,7 +3017,11 @@ export function mountGame(
   function castShadows() {
     casters.length = 0;
     const out =
-      phase !== "menu" && phase !== "cabin" && phase !== "aboard" && phase !== "roof" && phase !== "impact";
+      phase !== "menu" &&
+      phase !== "cabin" &&
+      phase !== "aboard" &&
+      phase !== "roof" &&
+      phase !== "impact";
     if (out) casters.push({ feet: pos, wing: canopy.visible ? canopy : null });
     formation.casters(casters);
     shadows.update(casters, camera.position);
@@ -2908,7 +3065,11 @@ export function mountGame(
       shape = "hidden";
       eye.copy(pos);
       _q.identity();
-    } else if (phase === "canopy" || phase === "down" || (phase === "malfunction" && mal === "twist")) {
+    } else if (
+      phase === "canopy" ||
+      phase === "down" ||
+      (phase === "malfunction" && mal === "twist")
+    ) {
       // In the harness, or on your feet.
       shape = phase === "down" ? "down" : "canopy";
       lean = 0;
@@ -2935,14 +3096,17 @@ export function mountGame(
       // to flat in the air. Off the helicopter or the balloon you roll straight off head first.
       const settle = smooth(clamp((simTime - exitTime) / (mode === "base" ? 1.2 : 0.7), 0, 1));
       const hop = ride === "heli" || ride === "balloon";
-      const from = ride === "plane" ? 1.45 : ride === "heli" ? 0.67 : ride === "balloon" ? 0.6 : STAND_EYE;
+      const from =
+        ride === "plane" ? 1.45 : ride === "heli" ? 0.67 : ride === "balloon" ? 0.6 : STAND_EYE;
       eye.copy(pos).y += THREE.MathUtils.lerp(from, 0.32, settle);
       lean = hop ? 1 : settle;
       if (wing) {
         // A wingsuit lies along the line it flies, nose a little up into the air.
         suitAmt = wingFill(wing);
         const line = pathPitch(vel, WIND_X, WIND_Z) * 0.85 - 0.05 - wing.pitch * 0.12;
-        _q.setFromEuler(_e.set(THREE.MathUtils.lerp(-0.18, line, suitAmt), wing.yaw, wing.bank * 0.85, "YXZ"));
+        _q.setFromEuler(
+          _e.set(THREE.MathUtils.lerp(-0.18, line, suitAmt), wing.yaw, wing.bank * 0.85, "YXZ"),
+        );
       } else {
         // Belly to earth; looking down dives you head first, and fast across the sky is a track.
         track = clamp((Math.hypot(vel.x - WIND_X, vel.z - WIND_Z) - 10) / 18, 0, 1);
@@ -2987,7 +3151,14 @@ export function mountGame(
     f.set([pos.x, pos.y, pos.z], A.pos);
     f.set([vel.x, vel.y, vel.z], A.vel);
     f[A.ride] = RIDES.indexOf(ride);
-    const r = ride === "heli" ? heli.group : ride === "balloon" ? balloon.group : ride === "plane" ? plane : null;
+    const r =
+      ride === "heli"
+        ? heli.group
+        : ride === "balloon"
+          ? balloon.group
+          : ride === "plane"
+            ? plane
+            : null;
     if (r) {
       f.set([r.position.x, r.position.y, r.position.z], A.ridePos);
       f.set([r.quaternion.x, r.quaternion.y, r.quaternion.z, r.quaternion.w], A.rideQ);
@@ -3025,7 +3196,16 @@ export function mountGame(
     wing: 0,
   };
   /** Camera shots that ride along with you, where the air should rush past. */
-  const RIDE_ALONG = new Set(["chase", "flyer", "orbit", "below", "formation", "ringsDown", "wingChase", "wingFront"]);
+  const RIDE_ALONG = new Set([
+    "chase",
+    "flyer",
+    "orbit",
+    "below",
+    "formation",
+    "ringsDown",
+    "wingChase",
+    "wingFront",
+  ]);
 
   /** Draws the jump as tape frame f has it: you, your canopy, the ride you left and the formation. */
   function showFrame(f: Float32Array, dt: number) {
@@ -3075,7 +3255,12 @@ export function mountGame(
       canopyRig.setReserve(f[A.reserve] === 1);
       canopyRig.update(u, f[A.brakeL]!, f[A.brakeR]!);
     }
-    if ((shownPhase === "deploying" || shownPhase === "canopy") && was !== shownPhase && was !== "menu") audio.fabric();
+    if (
+      (shownPhase === "deploying" || shownPhase === "canopy") &&
+      was !== shownPhase &&
+      was !== "menu"
+    )
+      audio.fabric();
     streamer.visible = f[A.streamer] === 1;
     if (streamer.visible) waveStreamer(actorFeet.fromArray(f, A.pos), t);
 
@@ -3113,20 +3298,27 @@ export function mountGame(
     course.update(t, camera.position);
 
     casters.length = 0;
-    const aloft = p.mode !== "hidden" && shownPhase !== "cabin" && shownPhase !== "aboard" && shownPhase !== "roof";
-    if (aloft) casters.push({ feet: actorFeet.fromArray(f, A.pos), wing: canopy.visible ? canopy : null });
+    const aloft =
+      p.mode !== "hidden" &&
+      shownPhase !== "cabin" &&
+      shownPhase !== "aboard" &&
+      shownPhase !== "roof";
+    if (aloft)
+      casters.push({ feet: actorFeet.fromArray(f, A.pos), wing: canopy.visible ? canopy : null });
     formation.casters(casters);
     shadows.update(casters, camera.position);
 
     // The air rushes past a camera flying with you; a camera standing still hears it go by.
     cloudDensity = cloudField.update(camera, fog.near, fog.far);
-    const falling = shownPhase === "freefall" || shownPhase === "deploying" || shownPhase === "malfunction";
+    const falling =
+      shownPhase === "freefall" || shownPhase === "deploying" || shownPhase === "malfunction";
     const along = RIDE_ALONG.has(director?.shot().kind ?? "");
     airVel.set(f[A.vel]! - WIND_X, f[A.vel + 1]!, f[A.vel + 2]! - WIND_Z);
     const rush = falling ? clamp(airVel.length() / 60, 0, 1) : 0;
     streaks.update(camera.position, airVel, reduce || !along ? 0 : rush * 0.45);
     audio.setMuted(bridge.muted);
-    const near = (at: THREE.Vector3, range: number) => clamp(1 - at.distanceTo(camera.position) / range, 0, 1) ** 2;
+    const near = (at: THREE.Vector3, range: number) =>
+      clamp(1 - at.distanceTo(camera.position) / range, 0, 1) ** 2;
     audio.vehicle(
       heli.group.visible ? 0.55 * near(heli.group.position, 700) : 0,
       balloon.group.visible ? f[A.burn]! * near(balloon.group.position, 350) : 0,
@@ -3192,7 +3384,8 @@ export function mountGame(
 
   /** Keeps a replay camera out of the buildings and above the ground: in toward `subject` until clear. */
   function clearCam(cam: THREE.Vector3, subject: THREE.Vector3) {
-    for (let i = 0; i < 14 && solids.blocked(cam.x, cam.y - 0.6, cam.z, 0.6, 1.2); i++) cam.lerp(subject, 0.2);
+    for (let i = 0; i < 14 && solids.blocked(cam.x, cam.y - 0.6, cam.z, 0.6, 1.2); i++)
+      cam.lerp(subject, 0.2);
     const floor = solids.top(cam.x, cam.z, cam.y + 1)?.y1 ?? 0;
     cam.y = Math.max(cam.y, floor + 0.8);
   }
@@ -3239,7 +3432,8 @@ export function mountGame(
   function audioMix() {
     audio.setMuted(bridge.muted);
     // The rotor and the burner, fading with distance once you have left them behind.
-    const near = (at: THREE.Vector3, range: number) => clamp(1 - at.distanceTo(camera.position) / range, 0, 1) ** 2;
+    const near = (at: THREE.Vector3, range: number) =>
+      clamp(1 - at.distanceTo(camera.position) / range, 0, 1) ** 2;
     const live = phase !== "impact";
     audio.vehicle(
       live && heli.group.visible ? 0.55 * near(heli.group.position, 700) : 0,
@@ -3249,18 +3443,43 @@ export function mountGame(
     audio.traffic(live ? show.jets : 0, live ? show.props : 0);
     // Music on the ride up, timed so its big hit lands on the green light.
     const shortOfGreen =
-      Math.abs(plane.position.x - RUN_X) < 90 && planeVel.z > 0 && plane.position.z < DZ_Z - GREEN_HALF;
-    audio.cabin(phase === "cabin", shortOfGreen ? (DZ_Z - GREEN_HALF - plane.position.z) / PLANE_MPS : null);
+      Math.abs(plane.position.x - RUN_X) < 90 &&
+      planeVel.z > 0 &&
+      plane.position.z < DZ_Z - GREEN_HALF;
+    audio.cabin(
+      phase === "cabin",
+      shortOfGreen ? (DZ_Z - GREEN_HALF - plane.position.z) / PLANE_MPS : null,
+    );
     const air = Math.hypot(vel.x, vel.y, vel.z);
     if (phase === "impact") audio.update(0, 0, 0);
     else if (phase === "menu") audio.update(0.02, 0.045, 20);
-    else if (phase === "cabin") audio.update(inDoor ? 0.24 : 0.035, inDoor ? 0.03 : 0.11, inDoor ? 40 : 10);
+    else if (phase === "cabin")
+      audio.update(inDoor ? 0.24 : 0.035, inDoor ? 0.03 : 0.11, inDoor ? 40 : 10);
     // A steady breeze across the top of a tower.
     else if (phase === "roof") audio.update(0.08, 0, 9);
     // The rotor wash buffets the open door; the balloon is the quietest place in the sky.
-    else if (phase === "aboard") audio.update(ride === "heli" ? 0.16 : 0.012, 0, ride === "heli" ? 18 : 4);
+    else if (phase === "aboard")
+      audio.update(ride === "heli" ? 0.16 : 0.012, 0, ride === "heli" ? 18 : 4);
     else if (phase === "canopy" || phase === "down") audio.update(0.045, 0, 12);
     else audio.update(clamp(air / 85, 0, 1) * 0.36, 0, air);
+  }
+
+  // A rolling budget with hysteresis keeps a busy approach responsive.
+  // Resolution is independent of the fixed simulation tick and DOM instruments.
+  let frameCount = 0;
+  let elapsed = 0;
+  let scale = 1;
+  function budget(seconds: number) {
+    if (!seconds || document.hidden) return;
+    elapsed += seconds;
+    if (++frameCount < 36) return;
+    const fps = frameCount / elapsed;
+    const next = clamp(scale + (fps < 34 ? -0.12 : fps > 56 ? 0.06 : 0), 0.66, 1);
+    frameCount = elapsed = 0;
+    if (next !== scale) {
+      scale = next;
+      renderer.setPixelRatio(nativeRatio * scale);
+    }
   }
 
   let acc = 0;
@@ -3268,7 +3487,9 @@ export function mountGame(
 
   function loop() {
     timer.update();
-    const frameDt = Math.min(timer.getDelta(), 0.05);
+    const delta = timer.getDelta();
+    budget(delta);
+    const frameDt = Math.min(delta, 5 / 60);
     const command = bridge.command;
     bridge.command = null;
     // Anything but the replay's own buttons stops a replay first.
@@ -3277,8 +3498,7 @@ export function mountGame(
     if (command === "start" && phase === "menu") {
       courseSeed = (Math.random() * 2 ** 31) | 0;
       begin();
-    }
-    else if (command === "again") backToMenu();
+    } else if (command === "again") backToMenu();
     else if (command === "retry") begin();
     else if (command === "base") baseFromHere();
     else if (command === "replay") startReplay();
@@ -3314,6 +3534,7 @@ export function mountGame(
     if (director && !playReplay(frameDt)) stopReplay();
     if (!director) {
       frameCamera();
+      skyFollow();
       skyShow();
       airFx();
       poseBody(frameDt);
@@ -3337,6 +3558,7 @@ export function mountGame(
   // and everything closer (your body, the cabin, the formation, the canopy) draws on top.
   const SPLIT_M = 40;
   function draw() {
+    waterUniforms.uCam.value.copy(camera.position);
     const near = camera.near;
     const far = camera.far;
     camera.near = SPLIT_M;
@@ -3346,6 +3568,8 @@ export function mountGame(
     const background = scene.background;
     scene.background = null;
     sky.visible = false;
+    // No city geometry reaches this near pass above the tallest spire.
+    city.visible = camera.position.y < 600;
     renderer.autoClear = false;
     renderer.clearDepth();
     camera.near = near;
@@ -3355,6 +3579,7 @@ export function mountGame(
     renderer.autoClear = true;
     scene.background = background;
     sky.visible = true;
+    city.visible = true;
     camera.far = far;
     camera.updateProjectionMatrix();
     post.render();
@@ -3374,8 +3599,9 @@ export function mountGame(
 
   function onKeyDown(e: KeyboardEvent) {
     const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA") return;
-    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+    if (tag === "INPUT" || tag === "TEXTAREA" || phase === "menu") return;
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code))
+      e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
     eventEdges.add(e.code);
@@ -3395,11 +3621,11 @@ export function mountGame(
   }
   function onClick() {
     audio.resume();
-    if (coarse || phase === "menu" || director) return;
+    if (coarse || phase === "menu" || director || !canvas.requestPointerLock) return;
     const opts = { unadjustedMovement: true } as PointerLockOptions;
     const ret = canvas.requestPointerLock(opts) as unknown as Promise<void> | void;
     if (ret && typeof (ret as Promise<void>).catch === "function") {
-      void (ret as Promise<void>).catch(() => canvas.requestPointerLock());
+      void ret.catch(() => canvas.requestPointerLock()).catch(() => {});
     }
   }
   const touches = new Map<number, { x: number; y: number; look: boolean }>();
@@ -3433,7 +3659,8 @@ export function mountGame(
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
-  window.addEventListener("pointerdown", () => audio.resume());
+  const resumeAudio = () => audio.resume();
+  window.addEventListener("pointerdown", resumeAudio);
   canvas.addEventListener("mousemove", onMouse);
   canvas.addEventListener("click", onClick);
   canvas.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -3452,7 +3679,9 @@ export function mountGame(
     setPhase: (p: string) => forcePhase(p),
     getPhase: () => phase,
     getAltFt: () =>
-      phase === "cabin" || phase === "menu" ? plane.position.y * FT_PER_M : Math.max(0, pos.y) * FT_PER_M,
+      phase === "cabin" || phase === "menu"
+        ? plane.position.y * FT_PER_M
+        : Math.max(0, pos.y) * FT_PER_M,
     getWarning: () => hud.banner,
     inDoor: () => inDoor,
     getLocalX: () => riderX,
@@ -3481,6 +3710,7 @@ export function mountGame(
     canvas.removeEventListener("touchstart", onTouchStart);
     canvas.removeEventListener("touchmove", onTouchMove);
     canvas.removeEventListener("touchend", onTouchEnd);
+    window.removeEventListener("pointerdown", resumeAudio);
     audio.dispose();
     atmo.dispose();
     canopyRig.dispose();
@@ -3497,6 +3727,7 @@ export function mountGame(
     formation.dispose();
     airshow.dispose();
     normalTex.dispose();
+    sun.shadow.dispose();
     if (window.__controlsTest === controlsTest) delete window.__controlsTest;
     const geos = new Set<THREE.BufferGeometry>();
     const mats = new Set<THREE.Material>();
@@ -3520,19 +3751,12 @@ export function mountGame(
   };
 }
 
-function mulberry(seed: number) {
-  let a = seed;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const tireMat = new THREE.MeshStandardMaterial({ color: "#1a1c1f", roughness: 0.88 });
-const gearMat = new THREE.MeshStandardMaterial({ color: "#b7c2cb", roughness: 0.4, metalness: 0.45 });
+const gearMat = new THREE.MeshStandardMaterial({
+  color: "#b7c2cb",
+  roughness: 0.4,
+  metalness: 0.45,
+});
 const discMat = new THREE.MeshBasicMaterial({
   color: "#e7eef4",
   transparent: true,

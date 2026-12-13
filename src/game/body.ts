@@ -1,3 +1,4 @@
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import * as THREE from "three";
 
 // A jumper's body. The player's own is seen in first person; other jumpers use the
@@ -47,7 +48,7 @@ const FORE = 0.29;
 const THIGH = 0.43;
 const SHIN = 0.42;
 
-export const PLAYER_LOOK: BodyLook = { suit: "#2c5a8c", suitDark: "#1d3d61", helmet: "#e9ecef" };
+export const PLAYER_LOOK: BodyLook = { suit: "#294564", suitDark: "#112133", helmet: "#efad32" };
 const GLOVE = "#17191c";
 const SHOE = "#2a2c30";
 const HARNESS = "#121417";
@@ -140,7 +141,13 @@ function dial() {
     g.strokeStyle = color;
     g.lineWidth = 16;
     g.beginPath();
-    g.arc(cx, cx, r - 14, -Math.PI / 2 + (from / 12) * Math.PI * 2, -Math.PI / 2 + (to / 12) * Math.PI * 2);
+    g.arc(
+      cx,
+      cx,
+      r - 14,
+      -Math.PI / 2 + (from / 12) * Math.PI * 2,
+      -Math.PI / 2 + (to / 12) * Math.PI * 2,
+    );
     g.stroke();
   };
   arc(0, 2, "#d92b2b");
@@ -179,10 +186,38 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
   const shoe = new THREE.MeshStandardMaterial({ color: SHOE, roughness: 0.7 });
   const harness = new THREE.MeshStandardMaterial({ color: HARNESS, roughness: 0.7 });
   const geos: THREE.BufferGeometry[] = [];
-  const cyl = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
+  // Taper and gather the suit at wrists, knees and ankles. Vertex colour
+  // carries the contrast panels and seams without a draw call per stripe.
+  function fabric(leg = false) {
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 14, 32);
+    const p = geo.getAttribute("position");
+    const colors = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const t = p.getY(i) + 0.5,
+        x = p.getX(i),
+        z = p.getZ(i);
+      const fold = Math.sin(48 * t + 3 * x) * Math.cos(14 * t + z);
+      const r = (1 + 0.16 * Math.sin(t * Math.PI) - 0.16 * t) * (1 + 0.043 * fold);
+      p.setXYZ(i, x * r, t - 0.5, z * r);
+      const band = t > 0.65 && t < 0.79;
+      const seam = t > 0.55 && t < 0.6;
+      const c = new THREE.Color(
+        band ? "#f0a227" : seam ? "#e3e8e7" : leg && t > 0.82 ? look.suitDark : look.suit,
+      );
+      c.multiplyScalar(0.92 + 0.11 * fold).toArray(colors, i * 3);
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }
+  const panels = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
+  const sleeve = fabric(),
+    pant = fabric(true);
+  const cyl = new THREE.CylinderGeometry(1, 1, 1, 12);
+  geos.push(sleeve, pant);
   const trunk = new THREE.CylinderGeometry(1, 0.9, 1, 16, 1, false);
   const ball = new THREE.SphereGeometry(1, 12, 8);
-  const footGeo = new THREE.BoxGeometry(0.1, 0.09, 0.27);
+  const footGeo = new RoundedBoxGeometry(0.11, 0.102, 0.26, 3, 0.045);
   geos.push(cyl, trunk, ball, footGeo);
 
   const limb = (mat: THREE.Material, r: number, depth = r, geo = cyl) => {
@@ -203,27 +238,30 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
 
   const arms = [-1, 1].map((side) => ({
     side,
-    upper: limb(suit, 0.055),
-    fore: limb(suit, 0.047),
+    upper: limb(panels, 0.064, 0.064, sleeve),
+    fore: limb(panels, 0.053, 0.053, sleeve),
     cuff: limb(glove, 0.05),
-    elbow: joint(suit, 0.055),
-    shoulderBall: joint(suit, 0.06),
+    elbow: joint(suitDark, 0.061),
+    shoulderBall: joint(suit, 0.076),
     hand: (() => {
-      // A mitten: flat palm with the fingers along -z and a thumb on the inside.
       const g = new THREE.Group();
       const palm = new THREE.Mesh(ball, glove);
-      palm.scale.set(0.046, 0.025, 0.05);
-      palm.position.set(0, 0, -0.045);
-      const fingers = new THREE.Mesh(ball, glove);
-      fingers.scale.set(0.045, 0.02, 0.036);
-      fingers.position.set(0, -0.006, -0.09);
-      fingers.rotation.x = -0.3;
+      palm.scale.set(0.049, 0.025, 0.06);
+      palm.position.set(0, 0, -0.048);
       const thumb = new THREE.Mesh(ball, glove);
-      thumb.scale.set(0.015, 0.016, 0.032);
-      thumb.position.set(-side * 0.04, -0.004, -0.05);
-      thumb.rotation.y = side * 0.5;
-      for (const m of [palm, fingers, thumb]) m.frustumCulled = false;
-      g.add(palm, fingers, thumb);
+      thumb.scale.set(0.016, 0.017, 0.043);
+      thumb.position.set(-side * 0.047, -0.006, -0.06);
+      thumb.rotation.y = side * 0.6;
+      g.add(palm, thumb);
+      for (let i = 0; i < 4; i++) {
+        const finger = new THREE.Mesh(ball, glove);
+        const length = [0.041, 0.045, 0.042, 0.034][i]!;
+        finger.scale.set(0.011, 0.013, length);
+        finger.position.set(side * (i - 1.5) * 0.024, -0.007, -0.079 - length * 0.7);
+        finger.rotation.set(-0.23, -side * (i - 1.5) * 0.1, 0);
+        g.add(finger);
+      }
+      for (const m of g.children) m.frustumCulled = false;
       group.add(g);
       return g;
     })(),
@@ -234,11 +272,15 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
   }));
   const legs = [-1, 1].map((side) => ({
     side,
-    thigh: limb(suit, 0.08),
-    shin: limb(suit, 0.062),
-    knee: joint(suit, 0.068),
+    thigh: limb(panels, 0.086, 0.086, pant),
+    shin: limb(panels, 0.068, 0.068, pant),
+    knee: joint(suitDark, 0.078),
     foot: (() => {
       const m = new THREE.Mesh(footGeo, shoe);
+      const sole = new THREE.Mesh(new RoundedBoxGeometry(0.113, 0.026, 0.261, 2, 0.012), harness);
+      sole.position.y = -0.042;
+      m.add(sole);
+      geos.push(sole.geometry);
       m.frustumCulled = false;
       group.add(m);
       return m;
@@ -279,12 +321,36 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
   visor.scale.set(0.1, 0.042, 0.06);
   visor.position.set(0, 0.0, -0.025);
   const neck = limb(suitDark, 0.05);
-  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const boxGeo = new RoundedBoxGeometry(1, 1, 1, 4, 0.22);
   geos.push(boxGeo);
   const container = new THREE.Mesh(boxGeo, rigMat);
   container.scale.set(0.34, 0.44, 0.13);
   const tray = new THREE.Mesh(boxGeo, trayMat);
   tray.scale.set(0.34, 0.14, 0.14);
+  const trim = new THREE.MeshStandardMaterial({ color: "#ee9428", roughness: 0.54 });
+  if (third) {
+    // Padded flaps, webbing, and the two bright pull tabs on the rig.
+    for (const side of [-1, 1]) {
+      const flap = new THREE.Mesh(boxGeo, trayMat);
+      flap.position.set(0.21 * side, -0.02, 0.41);
+      flap.scale.set(0.42, 0.84, 0.28);
+      const stripe = new THREE.Mesh(boxGeo, trim);
+      stripe.position.set(0.35 * side, 0, 0.556);
+      stripe.scale.set(0.052, 0.65, 0.05);
+      const tab = new THREE.Mesh(boxGeo, trim);
+      tab.scale.set(0.069, 0.09, 0.1);
+      tab.position.set(0.47 * side, -0.29, 0.32);
+      container.add(flap, stripe, tab);
+      const clip = new THREE.Mesh(ball, rigMat);
+      clip.position.set(side * 0.94, 0, 0);
+      clip.scale.set(0.1, 0.28, 0.28);
+      helmet.add(clip);
+    }
+    const belt = new THREE.Mesh(boxGeo, harness);
+    belt.position.set(0, -0.22, 0.56);
+    belt.scale.set(0.93, 0.067, 0.08);
+    container.add(belt);
+  }
   for (const m of [container, tray]) {
     m.frustumCulled = false;
     group.add(m);
@@ -319,7 +385,10 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
     const orange = new THREE.Color(WING_ORANGE);
     const stripe = new THREE.Color("#1f2a3c");
     const cols = [0, 1, 2].flatMap(() => CHORD.map((_, j) => (j < 3 ? orange : stripe)));
-    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(cols.flatMap((c) => [c.r, c.g, c.b])), 3));
+    g.setAttribute(
+      "color",
+      new THREE.BufferAttribute(new Float32Array(cols.flatMap((c) => [c.r, c.g, c.b])), 3),
+    );
     g.setIndex(WING_INDEX);
     const m = new THREE.Mesh(g, wingMat);
     m.frustumCulled = false;
@@ -337,7 +406,10 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
     const orange = new THREE.Color(WING_ORANGE);
     const stripe = new THREE.Color("#1f2a3c");
     const cols = [orange, orange, stripe, stripe, orange];
-    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(cols.flatMap((c) => [c.r, c.g, c.b])), 3));
+    g.setAttribute(
+      "color",
+      new THREE.BufferAttribute(new Float32Array(cols.flatMap((c) => [c.r, c.g, c.b])), 3),
+    );
     g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4]);
     const m = new THREE.Mesh(g, wingMat);
     m.frustumCulled = false;
@@ -353,7 +425,10 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
     const orange = new THREE.Color(WING_ORANGE);
     const rig = new THREE.Color("#1f2a3c");
     const cols = [orange, rig, orange, orange, rig, orange];
-    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(cols.flatMap((c) => [c.r, c.g, c.b])), 3));
+    g.setAttribute(
+      "color",
+      new THREE.BufferAttribute(new Float32Array(cols.flatMap((c) => [c.r, c.g, c.b])), 3),
+    );
     g.setIndex([0, 3, 4, 0, 4, 1, 1, 4, 5, 1, 5, 2]);
     const m = new THREE.Mesh(g, wingMat);
     m.frustumCulled = false;
@@ -364,13 +439,18 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
   })();
 
   const dialTex = dial();
-  const face = new THREE.Mesh(new THREE.CircleGeometry(0.036, 28), new THREE.MeshBasicMaterial({ map: dialTex ?? undefined }));
+  const face = new THREE.Mesh(
+    new THREE.CircleGeometry(0.036, 28),
+    new THREE.MeshBasicMaterial({ map: dialTex ?? undefined }),
+  );
   const needle = new THREE.Mesh(
     new THREE.PlaneGeometry(0.004, 0.028),
     new THREE.MeshBasicMaterial({ color: "#f2f4f6" }),
   );
   needle.geometry.translate(0, 0.012, 0.0008);
-  face.add(needle);
+  const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.037, 0.004, 8, 40), rigMat);
+  geos.push(bezel.geometry);
+  face.add(needle, bezel);
   face.frustumCulled = false;
   needle.frustumCulled = false;
   face.visible = !third;
@@ -393,7 +473,14 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
   }
 
   // Two-bone IK: elbow/knee from root, target and a pole hint.
-  function solve(out: THREE.Vector3, root: THREE.Vector3, target: THREE.Vector3, pole: THREE.Vector3, a: number, b: number) {
+  function solve(
+    out: THREE.Vector3,
+    root: THREE.Vector3,
+    target: THREE.Vector3,
+    pole: THREE.Vector3,
+    a: number,
+    b: number,
+  ) {
     _a.subVectors(target, root);
     let d = _a.length();
     const dir = _a.multiplyScalar(1 / (d || 1));
@@ -424,7 +511,10 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
   const NECK_Y = -0.16;
   const NECK_Z = 0.07;
   const tp = (out: THREE.Vector3, x: number, y: number, z: number) =>
-    out.set(x, y - NECK_Y, z - NECK_Z).applyQuaternion(trunkQ).add(_d.set(0, NECK_Y, NECK_Z));
+    out
+      .set(x, y - NECK_Y, z - NECK_Z)
+      .applyQuaternion(trunkQ)
+      .add(_d.set(0, NECK_Y, NECK_Z));
 
   return {
     group,
@@ -455,7 +545,7 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
           // wide to hold a wingsuit open, the inside arm low in a turn.
           const wing = pose.wing ?? 0;
           if (pose.reaching) tmp.set(s * 0.3, 0.2, -0.04);
-          else tmp.set(s * 0.45, -0.02, -0.06).lerp(_a.set(s * 0.3, -0.3, 0.62), trackAmt);
+          else tmp.set(s * 0.59, -0.08, -0.08).lerp(_a.set(s * 0.3, -0.3, 0.62), trackAmt);
           if (!pose.reaching && wing > 0) {
             tmp.lerp(_a.set(s * 0.72, -0.12, 0.2), wing);
             tmp.y += pose.turn * s * 0.06 * wing;
@@ -531,9 +621,9 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
         const m = wings[i]!;
         m.visible = wingAmt > 0.02;
         const armMat = wingAmt > 0.5 ? wingTop : suit;
-        arm.upper.material = armMat;
-        arm.fore.material = armMat;
-        arm.elbow.material = armMat;
+        arm.upper.material = wingAmt > 0.5 ? wingTop : panels;
+        arm.fore.material = arm.upper.material;
+        arm.elbow.material = wingAmt > 0.5 ? wingTop : suitDark;
         arm.shoulderBall.material = armMat;
         if (!m.visible) continue;
         const s = arm.side;
@@ -651,7 +741,7 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
         if (prone) {
           // Belly-to-earth: knees down, shins up behind. Tracking straightens the legs, and a
           // wingsuit spreads them to open the tail wing.
-          tmp.set(s * 0.2, -1.38, 0.32).lerp(_a.set(s * 0.13, -1.62, 0.12), trackAmt);
+          tmp.set(s * 0.27, -1.42, 0.35).lerp(_a.set(s * 0.13, -1.62, 0.12), trackAmt);
           if (wingAmt > 0) tmp.lerp(_a.set(s * 0.27, -1.6, 0.1), wingAmt);
           tp(tmp, tmp.x, tmp.y, tmp.z);
         } else if (pose.mode === "seated") {
@@ -688,6 +778,7 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
           // Pointed toes, along the shin.
           _b.subVectors(ankle, knee).normalize();
           leg.foot.quaternion.setFromUnitVectors(minusZ, _b);
+          leg.foot.rotateX(-0.55);
           leg.foot.position.copy(ankle).addScaledVector(_b, 0.07);
         } else {
           leg.foot.position.copy(ankle).add(_b.set(0, -0.03, -0.08));
@@ -709,9 +800,21 @@ export function createBody(opts: { thirdPerson?: boolean; look?: BodyLook } = {}
     },
     dispose() {
       geos.forEach((g) => g.dispose());
-      [suit, suitDark, glove, shoe, harness, helmetMat, visorMat, rigMat, trayMat, wingMat, wingTop].forEach((m) =>
-        m.dispose(),
-      );
+      [
+        panels,
+        trim,
+        suit,
+        suitDark,
+        glove,
+        shoe,
+        harness,
+        helmetMat,
+        visorMat,
+        rigMat,
+        trayMat,
+        wingMat,
+        wingTop,
+      ].forEach((m) => m.dispose());
       dialTex?.dispose();
       (face.material as THREE.Material).dispose();
       (needle.material as THREE.Material).dispose();

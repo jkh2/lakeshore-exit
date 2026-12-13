@@ -76,8 +76,12 @@
 
 @keyframes pulse-warn {
   0%,
-  100% { opacity: 1; }
-  50% { opacity: 0.62; }
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
 }
 
 .impact-black {
@@ -213,5 +217,484 @@
     animation: none;
     opacity: 1;
     background: var(--color-ink);
+  }
+}
+
+@font-face {
+  font-family: Barlow;
+  src: url("./fonts/barlow-latin-400-normal.woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Barlow;
+  src: url("./fonts/barlow-latin-600-normal.woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("./fonts/barlow-condensed-latin-600-normal.woff2");
+  font-weight: 500 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("./fonts/barlow-condensed-latin-700-normal.woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("./fonts/barlow-condensed-latin-900-italic.woff2");
+  font-weight: 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+.launch {
+  --gold: #ffbe3c;
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  display: flex;
+  padding: clamp(28px, 6dvh, 92px) 5vw;
+  color: white;
+  background:
+    linear-gradient(
+      90deg,
+      #06111ef5 0%,
+      #071522e6 17%,
+      #08172aba 31%,
+      #06172a26 57%,
+      transparent 80%
+    ),
+    linear-gradient(0deg, #03101ecc, transparent 30%);
+}
+.manifest {
+  width: min(425px, 42vw);
+  margin-block: auto;
+  container-type: inline-size;
+}
+.location,
+.manifest legend,
+.destination small {
+  color: #c5d4e2;
+  font: 600 0.85rem/1.1 var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+}
+.location {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  letter-spacing: 0.26em;
+  color: white;
+}
+.location span {
+  color: var(--gold);
+  font: 18px/1 Arial;
+  letter-spacing: 1px;
+}
+.manifest h1 {
+  text-transform: uppercase;
+  font: italic 900 17.65cqw/0.97 var(--font-display);
+  white-space: nowrap;
+  letter-spacing: -0.025em;
+  margin: 8px 0 clamp(20px, 4.5dvh, 50px) -0.035em;
+  text-shadow: 0 3px 30px #14213766;
+}
+.manifest em {
+  color: var(--gold);
+}
+.options {
+  display: grid;
+  gap: clamp(14px, 2.8dvh, 30px);
+}
+.manifest fieldset > div,
+.split-options {
+  display: flex;
+  gap: 6px;
+}
+.split-options {
+  gap: 15px;
+}
+.split-options fieldset {
+  flex: 1;
+}
+.manifest legend {
+  margin-bottom: 9px;
+}
+.manifest fieldset button,
+.utilities button,
+.icon-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 5px;
+  background: #0c1b2cbe;
+  border: 1px solid #bcd9f849;
+  font: 600 1.03rem/1.1 var(--font-display);
+  height: 46px;
+  transition:
+    background 0.18s,
+    border-color 0.18s;
+}
+.manifest fieldset button {
+  flex: 1;
+}
+.manifest .rides button {
+  height: clamp(68px, 9dvh, 88px);
+  flex-direction: column;
+}
+.ride-icon {
+  height: 26px;
+  width: 26px;
+}
+.manifest fieldset button:hover,
+.utilities button:hover,
+.icon-control:hover {
+  background: #26374b;
+}
+.manifest fieldset button[aria-pressed="true"] {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: linear-gradient(0deg, #724712bb, #342d22d9);
+  box-shadow: inset 0 -2px var(--gold);
+}
+.manifest .roofs > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.height-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.92rem;
+  border-block: 1px solid #c6e2ff42;
+  min-height: 48px;
+  background: #0a1c2a55;
+  padding-inline: 6px;
+}
+button.height-line:hover {
+  background: #1a3242cc;
+}
+.height-line strong {
+  margin-left: auto;
+  color: var(--gold);
+  font: 600 1.15rem var(--font-display);
+}
+.height-line span {
+  font-size: 0.86rem;
+  color: #d1deeb;
+}
+.launch-button {
+  width: 100%;
+  height: clamp(52px, 7dvh, 70px);
+  border-radius: 5px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  background: linear-gradient(100deg, #ffc44c, #ffaa1d);
+  color: #101822;
+  font: italic 900 1.55rem/1 var(--font-display);
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  box-shadow: 0 6px 30px #030e2160;
+}
+.launch-button:hover {
+  filter: brightness(1.12);
+}
+.utilities {
+  position: absolute;
+  top: 4dvh;
+  right: 4vw;
+  display: flex;
+  gap: 8px;
+}
+.utilities button {
+  padding: 0 16px;
+}
+.utilities svg,
+.icon-control svg {
+  width: 19px;
+  height: 19px;
+}
+.utilities .icon-control,
+.icon-control {
+  width: 46px;
+  padding: 0;
+}
+.destination {
+  position: absolute;
+  bottom: 6dvh;
+  right: 4vw;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 700 1.5rem var(--font-display);
+  text-shadow: 0 1px 4px #08111b;
+}
+.destination svg,
+.destination small {
+  color: var(--gold);
+}
+.destination small {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 0.73rem;
+}
+.flight-dialog {
+  margin: auto;
+  width: min(94vw, 460px);
+  max-height: 92dvh;
+  background: #0e1b2b;
+  color: white;
+  padding: 26px;
+  border: 1px solid #455669;
+  border-radius: 12px;
+}
+.flight-dialog::backdrop {
+  background: #030914ac;
+  backdrop-filter: blur(5px);
+}
+.flight-dialog h2 {
+  font: 700 2rem var(--font-display);
+}
+.flight-dialog .text-muted {
+  color: #b6c8da;
+}
+.flight-sound {
+  position: absolute;
+  left: 16px;
+  top: 72px;
+}
+.telemetry,
+.heading,
+.altitude > div {
+  background: linear-gradient(110deg, #06101ee6, #0918299c);
+  padding: 9px 13px;
+  border-radius: 4px;
+  border-top: 2px solid #ffbc38;
+}
+.hud-ink .text-muted {
+  color: #cfdfec;
+}
+.hud-ink .text-amber {
+  color: #ffca58;
+}
+.hud-ink .text-signal {
+  color: #ff8471;
+}
+.hud-ink .altitude > div {
+  border: 0;
+  border-left: 3px solid #ffbc38;
+}
+@media (max-width: 960px) {
+  .manifest {
+    width: 390px;
+  }
+  .launch {
+    padding-inline: 3vw;
+  }
+  .utilities {
+    right: 3vw;
+  }
+}
+@media (max-width: 800px) and (orientation: portrait) {
+  .launch {
+    flex-direction: column;
+    padding: 16px 5vw max(18px, env(safe-area-inset-bottom));
+    gap: 18px;
+    background: linear-gradient(
+      #0512228c,
+      transparent 26%,
+      #06152545 39%,
+      #061421e6 62%,
+      #050e1a 100%
+    );
+  }
+  .utilities {
+    position: static;
+    justify-content: flex-end;
+  }
+  .utilities button {
+    padding-inline: 11px;
+    height: 42px;
+  }
+  .utilities .icon-control {
+    width: 42px;
+  }
+  .manifest {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 480px;
+    flex: 1;
+    margin: auto;
+  }
+  .manifest h1 {
+    margin-bottom: 15px;
+  }
+  .options {
+    margin-top: auto;
+    gap: 13px;
+  }
+  .manifest legend {
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: white;
+    text-shadow: 0 1px 4px black;
+  }
+  .manifest fieldset button {
+    font-size: 0.95rem;
+    gap: 4px;
+    height: 42px;
+  }
+  .manifest .rides button {
+    height: 62px;
+  }
+  .split-options {
+    gap: 9px;
+  }
+  .height-line {
+    font-size: 0.82rem;
+    gap: 6px;
+  }
+  .height-line span {
+    font-size: 0.76rem;
+  }
+  .destination {
+    display: none;
+  }
+}
+@media (max-height: 650px) and (orientation: landscape) {
+  .launch {
+    padding: 16px 3vw;
+  }
+  .manifest {
+    width: min(53vw, 410px);
+  }
+  .options {
+    gap: 9px;
+  }
+  .location,
+  .destination,
+  .utilities .expand {
+    display: none;
+  }
+  .utilities button {
+    height: 39px;
+    padding-inline: 9px;
+  }
+  .manifest h1 {
+    font-size: 12cqw;
+    margin: 0 0 10px;
+  }
+  .manifest legend {
+    font-size: 11px;
+    margin-bottom: 4px;
+  }
+  .manifest fieldset button {
+    height: 36px;
+  }
+  .manifest .rides button {
+    height: 44px;
+    flex-direction: row;
+    gap: 4px;
+  }
+  .ride-icon {
+    width: 17px;
+    height: 17px;
+  }
+  .height-line {
+    min-height: 38px;
+  }
+  .launch-button {
+    height: 44px;
+  }
+}
+@media (max-width: 680px) and (orientation: landscape) {
+  .utilities {
+    position: static;
+    order: 2;
+    margin-left: auto;
+    flex-direction: column;
+  }
+  .manifest {
+    width: 68vw;
+  }
+  .manifest .rides .ride-icon {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .utilities .expand {
+    display: none;
+  }
+  .flight-dialog {
+    padding: 16px;
+  }
+  .flight-sound {
+    top: 70px;
+  }
+  .telemetry {
+    padding: 7px 9px;
+  }
+}
+.byline {
+  text-align: center;
+  color: #c8d5e0;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 4px #031125;
+}
+.byline span {
+  color: var(--gold);
+  margin: 0 0.4em;
+}
+@media (max-width: 800px) and (orientation: portrait) {
+  .manifest h1 {
+    text-shadow: 0 2px 14px #101a2b99;
+  }
+  .byline {
+    font-size: 12px;
+  }
+  .launch {
+    background: linear-gradient(
+      #03101ac9,
+      #07172473 16%,
+      transparent 29%,
+      #06152550 39%,
+      #061421eb 61%,
+      #050e1a 100%
+    );
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .byline {
+    font-size: 11px;
+  }
+  .utilities {
+    flex-direction: column;
+  }
+  .utilities button {
+    padding-inline: 5px;
+  }
+}
+
+/* A frame from the title camera covers the first shader compile. */
+.lakefront {
+  background-image: url("./images/approach.webp");
+  background-position: 70% center;
+  background-size: cover;
+}
+@media (orientation: portrait) {
+  .lakefront {
+    background-position: 73% top;
+    background-size: auto 62%;
+    background-repeat: no-repeat;
   }
 }
