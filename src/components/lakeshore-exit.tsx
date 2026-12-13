@@ -1,22 +1,28 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { clsx } from "clsx";
 import {
-  AlertTriangle,
-  Bird,
+  ArrowRight,
+  BookOpen,
+  Gamepad2,
+  MapPin,
+  Maximize,
+  Moon,
+  SlidersHorizontal,
+  Sun,
+  Sunset,
+  X,
   Building2,
-  Cloud,
   Film,
   Plane,
   RotateCcw,
   SkipForward,
   Star,
-  Users,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { cardinal, describeOutcome } from "@/game/grade";
 import { loadSave, writeSave } from "@/game/save";
-import { EarnedGoals, LicenseCard, LogbookPanel } from "@/components/logbook";
+import { EarnedGoals, LogbookPanel } from "@/components/logbook";
 import {
   BASE_HARD_FT,
   BASE_PULL_FT,
@@ -51,10 +57,10 @@ import {
 
 const LIGHT_LABEL: Record<Light, string> = { day: "Midday", golden: "Golden hour", dusk: "Dusk" };
 const RIDE_LABEL: Record<Ride, string> = {
-  plane: "The plane",
+  plane: "Plane",
   heli: "Helicopter",
   balloon: "Balloon",
-  roof: "A rooftop",
+  roof: "Rooftop",
 };
 
 function commas(n: number) {
@@ -120,7 +126,15 @@ export function LakeshoreExit() {
   const [muted, setMuted] = useState(false);
   const [light, setLight] = useState<Light | null>(null);
   const [bootError, setBootError] = useState("");
-  const [record, setRecord] = useState<Hud["save"]>({ bestM: null, bestScore: null, jumps: 0, rides: 0, goals: {} });
+  const [record, setRecord] = useState<Hud["save"]>({
+    bestM: null,
+    bestScore: null,
+    jumps: 0,
+    rides: 0,
+    goals: {},
+  });
+  const briefing = useRef<HTMLDialogElement>(null);
+  const settings = useRef<HTMLDialogElement>(null);
   const [logbook, setLogbook] = useState(false);
 
   const cache = useRef({
@@ -214,7 +228,11 @@ export function LakeshoreExit() {
       if (replayAltRef.current) replayAltRef.current.textContent = `${commas(r.altFt)} FT`;
       if (replaySpeedRef.current) {
         replaySpeedRef.current.textContent =
-          r.speed > 1.05 ? `${r.speed < 3 ? r.speed.toFixed(1) : Math.round(r.speed)}× SPEED` : r.speed < 0.95 ? "SLOW MOTION" : "";
+          r.speed > 1.05
+            ? `${r.speed < 3 ? r.speed.toFixed(1) : Math.round(r.speed)}× SPEED`
+            : r.speed < 0.95
+              ? "SLOW MOTION"
+              : "";
       }
     }
     if (c.canopy !== hud.canopy) {
@@ -273,6 +291,7 @@ export function LakeshoreExit() {
     if (!light) return;
     const bridge = bridgeRef.current;
     bridge.light = light;
+    setBootError("");
     let stop = () => {};
     let gone = false;
     void import("@/game/engine")
@@ -290,7 +309,8 @@ export function LakeshoreExit() {
   }, [light]);
 
   const bridge = bridgeRef.current;
-  const air = phase === "freefall" || phase === "deploying" || phase === "malfunction" || phase === "canopy";
+  const air =
+    phase === "freefall" || phase === "deploying" || phase === "malfunction" || phase === "canopy";
   const base = mode === "base";
   const showHud = phase !== "menu" && !outcome;
   const copy = outcome ? describeOutcome(outcome) : null;
@@ -331,9 +351,32 @@ export function LakeshoreExit() {
   const ringRun = rings && !fromRoof;
   const hopMin = ringRun ? RINGS_HOP_MIN_FT : HOP_MIN_FT;
 
+  const exitFt = fromRoof
+    ? PADS.find((p) => p.id === roof)!.heightM * FT_PER_M
+    : hop
+      ? Math.max(hopMin, hopFt)
+      : altitudeFt;
+  const sound = (
+    <button
+      type="button"
+      className="icon-control"
+      aria-label={muted ? "Unmute" : "Mute"}
+      onClick={() => {
+        bridge.muted = !bridge.muted;
+        setMuted(bridge.muted);
+      }}
+    >
+      {muted ? <VolumeX /> : <Volume2 />}
+    </button>
+  );
+
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-ink text-fg">
-      <canvas key={light ?? "boot"} ref={viewRef} className="absolute inset-0 h-full w-full touch-none" />
+    <main className="lakefront relative h-dvh w-full overflow-hidden bg-ink text-fg">
+      <canvas
+        key={light ?? "boot"}
+        ref={viewRef}
+        className="absolute inset-0 h-full w-full touch-none"
+      />
       <div className="visor pointer-events-none absolute inset-0" />
 
       {showHud ? (
@@ -345,9 +388,7 @@ export function LakeshoreExit() {
             DOOR
           </div>
           <div ref={baseRef} className="absolute opacity-0">
-            <div
-              className="absolute size-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-amber/90"
-            />
+            <div className="absolute size-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-amber/90" />
             <div
               ref={baseLabelRef}
               className="absolute bottom-6 -translate-x-1/2 rounded-sm bg-panel/60 px-1.5 font-display text-sm whitespace-nowrap tracking-widest text-amber"
@@ -365,7 +406,7 @@ export function LakeshoreExit() {
             </div>
           ) : null}
 
-          <div className="absolute top-4 left-4 flex flex-col gap-2">
+          <div className="heading absolute top-4 left-4 flex flex-col gap-2">
             <div ref={compassRef} className="font-display text-2xl tabular-nums text-fg" />
           </div>
 
@@ -383,7 +424,7 @@ export function LakeshoreExit() {
             </div>
           ) : null}
 
-          <div className="absolute top-4 right-4 text-right">
+          <div className="telemetry absolute top-4 right-4 text-right">
             <div className="font-display text-xs tracking-widest text-muted">
               {canopy === "reserve"
                 ? "RESERVE"
@@ -396,10 +437,10 @@ export function LakeshoreExit() {
                         ? "HELICOPTER"
                         : "BALLOON"
                       : phase === "roof"
-                      ? "ROOF"
-                      : base
-                        ? "BASE"
-                        : "FREEFALL"}
+                        ? "ROOF"
+                        : base
+                          ? "BASE"
+                          : "FREEFALL"}
             </div>
             <div className="mt-2 font-display text-sm text-muted">
               FALL <span ref={fallRef} className="text-fg tabular-nums" /> MPH
@@ -411,7 +452,7 @@ export function LakeshoreExit() {
           </div>
 
           {/* On touch screens the tape sits above the stick, or beside it when the screen is short. */}
-          <div className="absolute bottom-36 left-4 flex items-end gap-3 short:bottom-4 short:left-36 desk:bottom-8">
+          <div className="altitude absolute bottom-36 left-4 flex items-end gap-3 short:bottom-4 short:left-36 desk:bottom-8">
             <canvas
               ref={tapeRef}
               width={168}
@@ -424,9 +465,11 @@ export function LakeshoreExit() {
                 className="font-display text-5xl leading-none tabular-nums short:text-4xl desk:text-7xl"
               />
               <div className="mt-1 font-display text-sm tracking-widest text-muted">FT AGL</div>
-              {air || phase === "roof" || phase === "aboard" ? (
+              {(air && phase !== "canopy") || phase === "roof" || phase === "aboard" ? (
                 <p className="mt-2 max-w-44 font-display text-sm leading-tight text-amber short:hidden">
-                  {base ? `Pull by ${commas(BASE_PULL_FT)}` : `Critical pull ${commas(DECISION_FT)}`}
+                  {base
+                    ? `Pull by ${commas(BASE_PULL_FT)}`
+                    : `Critical pull ${commas(DECISION_FT)}`}
                   <span className="mt-1 block text-signal">
                     {base ? `Too low ${commas(BASE_HARD_FT)}` : `Hard deck ${commas(HARD_DECK_FT)}`}
                   </span>
@@ -446,7 +489,7 @@ export function LakeshoreExit() {
 
           <div
             className={clsx(
-              "absolute top-42 left-1/2 -translate-x-1/2 items-center gap-2 rounded-md bg-panel/70 py-1 pr-3 pl-1 desk:top-auto desk:bottom-36 desk:bg-transparent desk:p-0",
+              "absolute top-42 left-1/2 -translate-x-1/2 items-center gap-2 rounded-md bg-panel/70 py-1 pr-3 pl-1 desk:top-auto desk:bottom-24 desk:bg-panel/80 desk:px-3",
               air || phase === "roof" || phase === "aboard" ? "flex" : "hidden",
             )}
           >
@@ -467,25 +510,25 @@ export function LakeshoreExit() {
                 ? ride === "heli"
                   ? "Mouse look · space pushes off once the pilot clears you"
                   : "WASD steps around the basket · mouse look · space climbs over the rim"
-              : phase === "roof"
-                ? "WASD walk · shift runs · step off an edge, or space to run and jump"
-                : phase === "freefall"
-                ? winged
-                  ? "A/D bank · W dive · S flare · mouse looks · space pulls"
-                  : base
-                    ? "A/D turn · W arch · S dive · space pulls · count your delay"
-                    : hop
-                      ? "Hold W to arch until stable · A/D turn · S dive · space pulls"
-                      : "A/D turn · W arch · S dive · space pulls"
-                : phase === "malfunction"
-                  ? "X cut away · R reserve"
-                  : phase === "canopy"
-                    ? "A/D turn · W drive · S flare · land facing the lake"
-                    : "Opening"}
+                : phase === "roof"
+                  ? "WASD walk · shift runs · step off an edge, or space to run and jump"
+                  : phase === "freefall"
+                    ? winged
+                      ? "A/D bank · W dive · S flare · mouse looks · space pulls"
+                      : base
+                        ? "A/D turn · W arch · S dive · space pulls · count your delay"
+                        : hop
+                          ? "Hold W to arch until stable · A/D turn · S dive · space pulls"
+                          : "A/D turn · W arch · S dive · space pulls"
+                    : phase === "malfunction"
+                      ? "X cut away · R reserve"
+                      : phase === "canopy"
+                        ? "A/D turn · W drive · S flare · land facing the lake"
+                        : "Opening"}
           </p>
 
-          {needsLook ? (
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md bg-panel/80 px-4 py-2 font-display tracking-widest text-fg">
+          {needsLook && !banner ? (
+            <div className="absolute top-[19%] left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md bg-panel/80 px-4 py-2 font-display tracking-widest text-fg">
               CLICK TO LOOK
             </div>
           ) : null}
@@ -529,136 +572,164 @@ export function LakeshoreExit() {
         <canvas ref={tapeRef} width={168} height={560} className="hidden" />
       )}
 
-      <button
-        type="button"
-        className="pointer-events-auto absolute top-3 left-1/2 z-20 grid size-11 -translate-x-1/2 place-items-center rounded-md border border-line bg-panel/80 text-fg"
-        aria-label={muted ? "Unmute" : "Mute"}
-        onClick={() => {
-          const next = !bridge.muted;
-          bridge.muted = next;
-          setMuted(next);
-        }}
-      >
-        {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
-      </button>
-
+      {phase !== "menu" && !outcome && !replay ? <div className="flight-sound">{sound}</div> : null}
       {phase === "menu" ? (
-        <aside className="pointer-events-auto absolute inset-x-0 bottom-0 z-20 max-h-[86dvh] overflow-y-auto p-3 md:inset-y-0 md:left-0 md:w-[26rem] md:max-h-none md:p-6">
-          <div className="rounded-2xl border border-line bg-panel/90 p-5 backdrop-blur-md">
-            <div className="flex items-center gap-2 text-amber">
-              {winged ? <Bird className="size-5" aria-hidden="true" /> : <RideIcon ride={ride} className="size-5" />}
-              <p className="font-display text-sm tracking-[0.22em]">{EYEBROW[ride][winged ? 1 : 0]}</p>
-            </div>
-            <h1 className="mt-2 font-display text-5xl leading-none font-semibold tracking-wide">Lakeshore Exit</h1>
-            <p className="mt-3 text-sm leading-relaxed text-muted">{BLURB[ride][winged ? 1 : 0]}</p>
-
-            <div className="mt-4" role="radiogroup" aria-labelledby="ride-label">
-              <span id="ride-label" className="block font-display text-lg tracking-wide">
-                Jump from
-              </span>
-              <div className="mt-1.5 grid grid-cols-2 gap-2">
-                {RIDES.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    role="radio"
-                    aria-checked={ride === r}
-                    className={clsx(
-                      "flex h-10 items-center justify-center gap-2 rounded-md border font-display text-base tracking-wide",
-                      ride === r ? "border-amber bg-amber text-ink" : "border-line bg-ink/60 text-fg",
-                    )}
-                    onClick={() => choose(r, roof)}
-                  >
-                    <RideIcon ride={r} className="size-4" />
-                    {RIDE_LABEL[r]}
-                  </button>
-                ))}
+        <div className="launch">
+          <nav className="utilities" aria-label="Game options">
+            <button onClick={() => setLogbook(true)}>
+              <BookOpen /> Logbook{record.jumps ? ` · ${record.jumps}` : ""}
+            </button>
+            <button onClick={() => briefing.current?.showModal()}>
+              <Gamepad2 /> Controls
+            </button>
+            {sound}
+            <button
+              className="icon-control expand"
+              aria-label="Toggle full screen"
+              onClick={() => {
+                if (document.fullscreenElement) void document.exitFullscreen();
+                else void document.documentElement.requestFullscreen?.().catch(() => {});
+              }}
+            >
+              <Maximize />
+            </button>
+          </nav>
+          <aside className="manifest">
+            <header>
+              <div className="location">
+                <span aria-hidden="true">✶ ✶ ✶ ✶</span> Chicago, Illinois
               </div>
-            </div>
-
-            <div className="mt-3" role="radiogroup" aria-labelledby="suit-label">
-              <span id="suit-label" className="block font-display text-lg tracking-wide">
-                Suit
-              </span>
-              <div className="mt-1.5 grid grid-cols-2 gap-2">
-                {(["rig", "wing"] as const).map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    role="radio"
-                    aria-checked={suit === v}
-                    className={clsx(
-                      "flex h-10 items-center justify-center gap-2 rounded-md border font-display text-base tracking-wide",
-                      suit === v ? "border-amber bg-amber text-ink" : "border-line bg-ink/60 text-fg",
-                    )}
-                    onClick={() => chooseSuit(v)}
-                  >
-                    {v === "wing" ? <Bird className="size-4" aria-hidden="true" /> : null}
-                    {v === "wing" ? "Wingsuit" : "Standard"}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {fromRoof ? null : (
-              <div className="mt-3" role="radiogroup" aria-labelledby="challenge-label">
-                <span id="challenge-label" className="block font-display text-lg tracking-wide">
-                  Freefall
-                </span>
-                <div className="mt-1.5 grid grid-cols-2 gap-2">
-                  {([false, true] as const).map((v) => (
-                    <button
-                      key={String(v)}
-                      type="button"
-                      role="radio"
-                      aria-checked={rings === v}
-                      className={clsx(
-                        "flex h-10 items-center justify-center gap-2 rounded-md border font-display text-base tracking-wide",
-                        rings === v ? "border-amber bg-amber text-ink" : "border-line bg-ink/60 text-fg",
-                      )}
-                      onClick={() => chooseRings(v)}
-                    >
-                      {v ? (
-                        <RingsIcon className="size-4" />
-                      ) : ride === "plane" && !winged ? (
-                        <Users className="size-4" aria-hidden="true" />
-                      ) : (
-                        <Cloud className="size-4" aria-hidden="true" />
-                      )}
-                      {v ? "Rings" : ride === "plane" && !winged ? "Formation" : "Open sky"}
+              <h1>
+                Lakeshore <em>Exit</em>
+              </h1>
+            </header>
+            <div className="options">
+              <fieldset className="rides">
+                <legend>Jump from</legend>
+                <div>
+                  {RIDES.map((r) => (
+                    <button key={r} aria-pressed={ride === r} onClick={() => choose(r, roof)}>
+                      <RideIcon ride={r} className="ride-icon" />
+                      {RIDE_LABEL[r]}
                     </button>
                   ))}
                 </div>
+              </fieldset>
+              {fromRoof && (
+                <fieldset className="roofs">
+                  <legend>Rooftop</legend>
+                  <div>
+                    {PADS.map((p) => (
+                      <button
+                        key={p.id}
+                        aria-pressed={roof === p.id}
+                        onClick={() => choose("roof", p.id)}
+                      >
+                        {p.name}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              <div className={fromRoof ? "" : "split-options"}>
+                <fieldset>
+                  <legend>Suit</legend>
+                  <div>
+                    <button aria-pressed={!winged} onClick={() => chooseSuit("rig")}>
+                      Standard
+                    </button>
+                    <button aria-pressed={winged} onClick={() => chooseSuit("wing")}>
+                      Wingsuit
+                    </button>
+                  </div>
+                </fieldset>
+                {!fromRoof && (
+                  <fieldset>
+                    <legend>Freefall</legend>
+                    <div>
+                      <button aria-pressed={!rings} onClick={() => chooseRings(false)}>
+                        {ride === "plane" && !winged ? "Formation" : "Open sky"}
+                      </button>
+                      <button aria-pressed={rings} onClick={() => chooseRings(true)}>
+                        <RingsIcon className="size-4" />
+                        Rings
+                      </button>
+                    </div>
+                  </fieldset>
+                )}
               </div>
-            )}
-
-            {fromRoof ? (
-              <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Rooftop">
-                {PADS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={roof === p.id}
-                    className={clsx(
-                      "rounded-md border px-2.5 py-1.5 text-left",
-                      roof === p.id ? "border-amber bg-amber/15" : "border-line bg-ink/60",
-                    )}
-                    onClick={() => choose("roof", p.id)}
-                  >
-                    <span className="block font-display text-base leading-tight tracking-wide">{p.name}</span>
-                    <span className="block text-xs tabular-nums text-muted">{commas(p.heightM * FT_PER_M)} ft up</span>
-                  </button>
-                ))}
-              </div>
-            ) : null}
-
-            {fromRoof ? null : (
-              <>
+              <fieldset>
+                <legend>Time of day</legend>
+                <div>
+                  {LIGHTS.map((l) => {
+                    const Icon = l === "day" ? Sun : l === "golden" ? Sunset : Moon;
+                    return (
+                      <button
+                        key={l}
+                        aria-pressed={light === l}
+                        onClick={() => {
+                          if (l === light) return;
+                          writeSave({ ...loadSave(), light: l });
+                          setLight(l);
+                        }}
+                      >
+                        <Icon size={17} />
+                        {LIGHT_LABEL[l]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              {fromRoof ? (
+                <div className="height-line">
+                  Roof height <strong>{commas(exitFt)} ft</strong>
+                </div>
+              ) : (
+                <button className="height-line" onClick={() => settings.current?.showModal()}>
+                  <SlidersHorizontal size={17} /> Jump settings
+                  <strong>{commas(exitFt)} ft</strong> <span>{malPct}% malfunction</span>
+                </button>
+              )}
+              <button
+                className="launch-button"
+                onClick={() => {
+                  bridge.command = "start";
+                }}
+              >
+                {START[ride]} <ArrowRight strokeWidth={2.5} />
+              </button>
+              <p className="byline">
+                James Keith Harwood II <span>×</span> ChatGPT 6.3 Astra
+              </p>
+              {bootError && (
+                <p role="alert" className="bg-panel p-2 text-white">
+                  {bootError}
+                </p>
+              )}
+            </div>
+          </aside>
+          <div className="destination">
+            <MapPin size={24} />
+            <div>
+              <small>{fromRoof ? "Exit point" : "Drop zone"}</small>
+              {fromRoof ? PADS.find((p) => p.id === roof)!.name : "12th Street Beach"}
+            </div>
+          </div>
+          <dialog className="flight-dialog" ref={settings}>
+            <button
+              className="icon-control float-right"
+              aria-label="Close settings"
+              onClick={() => settings.current?.close()}
+            >
+              <X />
+            </button>
+            <h2>Jump settings</h2>
             <label className="mt-5 block" htmlFor="exit-alt">
               <span className="flex items-baseline justify-between font-display text-lg tracking-wide">
                 Exit altitude
-                <span className="tabular-nums text-amber">{commas(hop ? Math.max(hopMin, hopFt) : altitudeFt)} ft</span>
+                <span className="tabular-nums text-amber">
+                  {commas(hop ? Math.max(hopMin, hopFt) : altitudeFt)} ft
+                </span>
               </span>
               <input
                 id="exit-alt"
@@ -705,85 +776,59 @@ export function LakeshoreExit() {
                   setMalPct(v);
                 }}
               />
-              <span className="text-xs text-muted">If it fails: cut away, then reserve. You will not have long.</span>
-            </label>
-              </>
-            )}
-
-            <div className="mt-3" role="radiogroup" aria-labelledby="light-label">
-              <span id="light-label" className="block font-display text-lg tracking-wide">
-                Time of day
+              <span className="text-xs text-muted">
+                If it fails: cut away, then reserve. You will not have long.
               </span>
-              <div className="mt-1.5 grid grid-cols-3 gap-2">
-                {LIGHTS.map((l) => (
-                  <button
-                    key={l}
-                    type="button"
-                    role="radio"
-                    aria-checked={light === l}
-                    className={clsx(
-                      "h-9 rounded-md border font-display text-base tracking-wide",
-                      light === l ? "border-amber bg-amber text-ink" : "border-line bg-ink/60 text-fg",
-                    )}
-                    onClick={() => {
-                      if (l === light) return;
-                      writeSave({ ...loadSave(), light: l });
-                      setLight(l);
-                    }}
-                  >
-                    {LIGHT_LABEL[l]}
-                  </button>
-                ))}
-              </div>
-            </div>
+            </label>
 
-            <div className="mt-5 flex gap-3 rounded-lg border border-line bg-ink/60 p-3">
-              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber" aria-hidden="true" />
-              <div className="text-sm leading-relaxed">
-                {fromRoof ? (
-                  <>
-                    <p className="font-display text-lg tracking-wide text-amber">Pull by {commas(BASE_PULL_FT)} ft</p>
-                    <p className="mt-1 text-muted">
-                      No reserve and no altimeter alarm off a building. Count your delay, pull, and fly to the nearest park.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="font-display text-lg tracking-wide text-amber">Critical altitude {commas(DECISION_FT)} ft</p>
-                    <p className="mt-1 text-muted">
-                      {hop ? "Dead air first: arch until you are stable. " : ""}
-                      The altimeter yells if you pass it still in freefall. Pull there. Hard deck {commas(HARD_DECK_FT)} ft.
-                    </p>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="mt-5 h-12 w-full rounded-md bg-amber font-display text-xl tracking-widest text-ink"
-              onClick={() => {
-                bridge.command = "start";
-              }}
-            >
-              {START[ride]}
+            <button className="launch-button mt-5" onClick={() => settings.current?.close()}>
+              Done <ArrowRight />
             </button>
-            {bootError ? <p className="mt-3 text-sm text-signal">{bootError}</p> : null}
-            <LicenseCard record={record} onOpen={() => setLogbook(true)} />
-
+          </dialog>
+          <dialog className="flight-dialog" ref={briefing}>
+            <button
+              className="icon-control float-right"
+              aria-label="Close controls"
+              onClick={() => briefing.current?.close()}
+            >
+              <X />
+            </button>
+            <h2>Controls</h2>
+            <p className="mt-3">{BLURB[ride][winged ? 1 : 0]}</p>
+            <p className="mt-3 text-amber">
+              {fromRoof ? "BASE · No reserve" : "Skydive"} · Pull by{" "}
+              {commas(fromRoof ? BASE_PULL_FT : DECISION_FT)} ft · Hard deck{" "}
+              {commas(fromRoof ? BASE_HARD_FT : HARD_DECK_FT)} ft
+            </p>
+            <p className="mt-3">
+              Click the view to look with the mouse. On touchscreens, steer with the stick and swipe
+              on the right to look around.
+            </p>
+            {!fromRoof && (
+              <p className="mt-2">
+                If the main fails, press X to cut away, then R for the reserve.
+              </p>
+            )}
             <ul className="mt-4 space-y-1 text-sm text-muted">
               {fromRoof ? (
                 <>
-                  <li>Roof: WASD walks, shift runs. Step off an edge, or press space to run and jump.</li>
+                  <li>
+                    Roof: WASD walks, shift runs. Step off an edge, or press space to run and jump.
+                  </li>
                   {winged ? (
                     <li>
-                      Wingsuit: let the suit fill, then fly. A and D bank, W dives, S flares. Fly close past the towers
-                      for points. Space pulls.
+                      Wingsuit: let the suit fill, then fly. A and D bank, W dives, S flares. Fly
+                      close past the towers for points. Space pulls.
                     </li>
                   ) : (
-                    <li>Freefall: you start from a standstill, so speed builds slowly. Space pulls.</li>
+                    <li>
+                      Freefall: you start from a standstill, so speed builds slowly. Space pulls.
+                    </li>
                   )}
-                  <li>Canopy: it opens in about a second. Fly the arrow to open ground and land facing the lake.</li>
+                  <li>
+                    Canopy: it opens in about a second. Fly the arrow to open ground and land facing
+                    the lake.
+                  </li>
                 </>
               ) : hop ? (
                 <>
@@ -794,28 +839,37 @@ export function LakeshoreExit() {
                   </li>
                   {winged ? (
                     <li>
-                      Wingsuit: with no airspeed to start, the suit has to dive before it flies. A and D bank, W dives, S
-                      flares. Space pulls.
+                      Wingsuit: with no airspeed to start, the suit has to dive before it flies. A
+                      and D bank, W dives, S flares. Space pulls.
                     </li>
                   ) : (
-                    <li>Dead air: hold W to arch until you are stable, then A and D turn, S dives, space pulls.</li>
+                    <li>
+                      Dead air: hold W to arch until you are stable, then A and D turn, S dives,
+                      space pulls.
+                    </li>
                   )}
                   {ringRun ? <li>{RINGS_HELP[winged ? 1 : 0]}</li> : null}
                   <li>Canopy: A and D turn, S flares. Land facing the lake, into the wind.</li>
                 </>
               ) : (
                 <>
-                  <li>Cabin: look around and walk to the door. On the green light the bar lifts: run out.</li>
+                  <li>
+                    Cabin: look around and walk to the door. On the green light the bar lifts: run
+                    out.
+                  </li>
                   {winged ? (
                     <li>
-                      Wingsuit: the suit fills in about two seconds. A and D bank, W dives for speed, S flares to slow
-                      down. The mouse looks around. Space pulls.
+                      Wingsuit: the suit fills in about two seconds. A and D bank, W dives for
+                      speed, S flares to slow down. The mouse looks around. Space pulls.
                     </li>
                   ) : (
                     <li>Freefall: A and D turn, W arches, S dives, space pulls.</li>
                   )}
                   {ringRun ? <li>{RINGS_HELP[winged ? 1 : 0]}</li> : null}
-                  <li>Canopy: A and D turn, S flares. Land facing the lake, into the wind. The marked rooftops count too.</li>
+                  <li>
+                    Canopy: A and D turn, S flares. Land facing the lake, into the wind. The marked
+                    rooftops count too.
+                  </li>
                 </>
               )}
             </ul>
@@ -831,11 +885,31 @@ export function LakeshoreExit() {
                 Open-source notices
               </a>
             </p>
-          </div>
-        </aside>
+
+            <p className="mt-3 text-sm">
+              Visual overhaul by James Keith Harwood II in collaboration with ChatGPT 6.3 Astra.
+              Chicago scenery, lighting, character details and interface development by ChatGPT 6.3
+              Astra.
+            </p>
+            <p className="mt-3 text-xs text-muted">
+              Aerial imagery courtesy of the U.S. Geological Survey. This site provides applications
+              using data that has been modified for use from its original source,
+              www.cityofchicago.org, the official website of the City of Chicago. The City of
+              Chicago makes no claims as to the content, accuracy, timeliness, or completeness of
+              any of the data provided at this site. The data provided at this site is subject to
+              change at any time. It is understood that the data provided at this site is being used
+              at one’s own risk.
+            </p>
+          </dialog>
+        </div>
       ) : null}
 
-      <div className={clsx("impact-black absolute inset-0 z-30", phase === "impact" && !replay && (watched ? "is-held" : "is-on"))} />
+      <div
+        className={clsx(
+          "impact-black absolute inset-0 z-30",
+          phase === "impact" && !replay && (watched ? "is-held" : "is-on"),
+        )}
+      />
 
       {replay ? (
         <div className="pointer-events-none absolute inset-0 z-40 font-display tracking-widest">
@@ -852,7 +926,11 @@ export function LakeshoreExit() {
           </div>
           <div className="replay-bar replay-bottom pointer-events-auto absolute inset-x-0 bottom-0 flex items-center gap-3 px-4 sm:px-6">
             <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-white/15">
-              <div ref={replayBarRef} className="h-full origin-left bg-amber" style={{ transform: "scaleX(0)" }} />
+              <div
+                ref={replayBarRef}
+                className="h-full origin-left bg-amber"
+                style={{ transform: "scaleX(0)" }}
+              />
             </div>
             <span className="hidden text-xs text-muted desk:inline">SPACE NEXT · ESC DONE</span>
             <button
@@ -922,7 +1000,8 @@ export function LakeshoreExit() {
                 }}
               >
                 <Building2 className="size-5" aria-hidden="true" />
-                BASE jump off {outcome.roof === "a rooftop" || !outcome.roof ? "this roof" : outcome.roof}
+                BASE jump off{" "}
+                {outcome.roof === "a rooftop" || !outcome.roof ? "this roof" : outcome.roof}
               </button>
             ) : null}
             <div className="mt-2 grid grid-cols-2 gap-2">
@@ -957,14 +1036,6 @@ export function LakeshoreExit() {
   );
 }
 
-/** The menu's eyebrow for each ride: standard rig, then wingsuit. */
-const EYEBROW: Record<Ride, [string, string]> = {
-  plane: ["TWIN OTTER · CHICAGO", "WINGSUIT · TWIN OTTER"],
-  heli: ["HELICOPTER · CHICAGO", "WINGSUIT · HELICOPTER"],
-  balloon: ["HOT-AIR BALLOON · CHICAGO", "WINGSUIT · BALLOON"],
-  roof: ["ROOFTOP BASE · CHICAGO", "WINGSUIT BASE · CHICAGO"],
-};
-
 const BLURB: Record<Ride, [string, string]> = {
   plane: [
     "Look around the cabin, walk to the door, and leave over Lake Michigan. The beach is west. The breeze is off the lake.",
@@ -985,7 +1056,7 @@ const BLURB: Record<Ride, [string, string]> = {
 };
 
 const START: Record<Ride, string> = {
-  plane: "Start the jump",
+  plane: "Board the plane",
   heli: "Board the helicopter",
   balloon: "Board the balloon",
   roof: "Go to the roof",

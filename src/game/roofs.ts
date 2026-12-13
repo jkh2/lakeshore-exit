@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { MIN_BASE_M, PADS, SHORE_X, type PadSpec } from "./constants";
-import { OPEN_GROUND, geo } from "./skyline";
+import { MIN_BASE_M, PADS, type PadSpec } from "./constants";
+import { BEACH, OPEN_GROUND, geo, inLake } from "./geography";
 import type { Solids } from "./solids";
 import type { Area } from "./types";
 
@@ -99,17 +99,16 @@ export function canBaseFrom(solids: Solids, x: number, y: number, z: number) {
 
 /** The ground type at (x, z): lake, beach, a park lawn, or the streets. */
 export function areaAt(x: number, z: number): Area {
-  if (x > SHORE_X) return "water";
-  if (x >= -8 && x <= SHORE_X + 6) return "beach";
+  if (inLake(x, z)) return "water";
+  if (x >= BEACH.x0 && x <= BEACH.x1 && z >= BEACH.z0 && z <= BEACH.z1) return "beach";
   for (const r of OPEN_GROUND) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return "park";
   return "street";
 }
 
 /** The closest point of open ground (a park or the beach) to (x, z), for a BASE jumper's landing. */
 export function nearestOpen(x: number, z: number, out: THREE.Vector3) {
-  // The beach and lakefront lawns run the whole shore.
-  let bx = THREE.MathUtils.clamp(x, 10, SHORE_X - 24);
-  let bz = z;
+  let bx = THREE.MathUtils.clamp(x, BEACH.x0 + 10, BEACH.x1 - 15);
+  let bz = THREE.MathUtils.clamp(z, BEACH.z0 + 10, BEACH.z1 - 10);
   let best = Math.hypot(bx - x, bz - z);
   for (const r of OPEN_GROUND) {
     // Aim a little inside the lawn rather than at its very edge.

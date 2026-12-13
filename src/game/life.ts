@@ -8,7 +8,7 @@ import {
   lightPlane,
   propDisk,
 } from "./aircraft";
-import { CITY, OPEN_GROUND } from "./skyline";
+import { DRIVE, STREETS } from "./geography";
 import { rng } from "./world";
 
 // The city going about its evening: traffic on Lake Shore Drive and the streets, boats on the
@@ -324,8 +324,9 @@ export function createLife(
   const add = (m: Mover) => (r() < 0.03 ? buses : cars).push({ ...m, color: pick(r, CAR_PAINT) });
 
   // Lake Shore Drive: three lanes each way, northbound nearest the lake.
-  const LSD_Z0 = -8000;
-  const LSD_Z1 = 6000;
+  const LSD_Z0 = DRIVE[1];
+  const LSD_Z1 = DRIVE[3];
+  const driveYaw = Math.atan2(DRIVE[2] - DRIVE[0], LSD_Z1 - LSD_Z0);
   const lanes: { x: number; north: boolean; speed: number }[] = [
     { x: -15.2, north: true, speed: 24 },
     { x: -12.0, north: true, speed: 27.5 },
@@ -339,10 +340,10 @@ export function createLife(
     const span = LSD_Z1 - LSD_Z0;
     for (let s = r() * 40; s < span; s += lsdGap * (0.35 + r() * 1.3)) {
       add({
-        x: lane.x,
+        x: lane.x + 18 + (lane.north ? DRIVE[2] : DRIVE[0]),
         y: 0.07,
         z: lane.north ? LSD_Z1 : LSD_Z0,
-        yaw: lane.north ? 0 : Math.PI,
+        yaw: driveYaw + (lane.north ? 0 : Math.PI),
         speed: lane.speed,
         span,
         phase: s,
@@ -350,41 +351,12 @@ export function createLife(
     }
   }
 
-  // City streets on the ground texture's grid, skipping the parks; every fourth is an arterial.
-  const B = CITY.block;
-  const blocked = (x: number, z: number) =>
-    OPEN_GROUND.some((g) => x > g.x0 - 12 && x < g.x1 + 12 && z > g.z0 - 12 && z < g.z1 + 12);
-  const runs: { a: THREE.Vector2; b: THREE.Vector2; major: boolean }[] = [];
-  const walk = (from: THREE.Vector2, step: THREE.Vector2, n: number, major: boolean) => {
-    let start: THREE.Vector2 | null = null;
-    for (let k = 0; k <= n; k++) {
-      const p = from.clone().addScaledVector(step, k);
-      const ok = !blocked(p.x, p.y) && p.x < -60;
-      if (ok && !start) start = p;
-      if ((!ok || k === n) && start) {
-        const end = ok ? p : p.clone().addScaledVector(step, -1);
-        if (end.distanceTo(start) > 300) runs.push({ a: start, b: end, major });
-        start = null;
-      }
-    }
-  };
-  const cols = Math.round((CITY.x1 - CITY.x0) / B);
-  const rows = Math.round((CITY.z1 - CITY.z0) / B);
-  for (let j = 1; j < rows; j++)
-    walk(
-      new THREE.Vector2(CITY.x0 + B, CITY.z1 - j * B),
-      new THREE.Vector2(B, 0),
-      cols - 2,
-      j % 4 === 0,
-    );
-  for (let i = 1; i < cols - 1; i++)
-    walk(
-      new THREE.Vector2(CITY.x0 + i * B, CITY.z1 - B),
-      new THREE.Vector2(0, -B),
-      rows - 2,
-      i % 4 === 0,
-    );
-  const cap = coarse ? 600 : 1700;
+  const runs = STREETS.map(([x, z, x1, z1], i) => ({
+    a: new THREE.Vector2(x, z),
+    b: new THREE.Vector2(x1, z1),
+    major: i % 3 === 0,
+  }));
+  const cap = coarse ? 270 : 650;
   const total = runs.reduce((s, run) => s + run.a.distanceTo(run.b) * (run.major ? 1 : 0.22), 0);
   const per = cap / Math.max(total, 1);
   const dir = new THREE.Vector2();
@@ -521,7 +493,7 @@ export function createLife(
       yaw,
       speed: 2.5 + r() * 2.5,
       span: 1600,
-      phase: r() * 3200,
+      phase: r() * 350,
       pingpong: true,
     });
   }
@@ -529,11 +501,11 @@ export function createLife(
   // and south of Navy Pier and the lighthouse breakwater, and sailboats tack off the beach.
   for (let i = 0; i < Math.round(8 * boatN); i++) {
     const north = i % 2 === 0;
-    const span = 9650;
+    const span = 5500;
     motors.push({
       x: 900 + r() * 950,
       y: 0.35,
-      z: north ? 7000 : 7000 - span,
+      z: north ? 3000 : 3000 - span,
       yaw: north ? 0 : Math.PI,
       speed: 8 + r() * 7,
       span,
@@ -751,15 +723,15 @@ export function createLife(
   const n = coarse ? 0.5 : 1;
   for (let i = 0, made = 0; i < 400 && made < 60 * n; i++) {
     const x = 34 + r() * 112;
-    const z = -900 + r() * 1700;
+    const z = -102 + r() * 205;
     if (keepClear(x, z)) continue;
     person({ x, y: 0.05, z, yaw: r() * 6.28, speed: 0, span: 1, phase: 0 });
     made++;
   }
   for (let i = 0, made = 0; i < 400 && made < 50 * n; i++) {
     const x = 40 + r() * 100;
-    const span = 60 + r() * 260;
-    const z = -900 + r() * 1500;
+    const span = 30 + r() * 55;
+    const z = -100 + span + r() * (202 - span);
     if (keepClear(x, z) || keepClear(x, z - span) || keepClear(x, z - span / 2)) continue;
     person({
       x,
@@ -775,7 +747,7 @@ export function createLife(
   }
   // Wading at the water's edge.
   for (let i = 0; i < 14 * n; i++) {
-    const z = -700 + r() * 1300;
+    const z = -106 + r() * 210;
     if (Math.abs(z - DZ_Z) < 30) continue;
     person({
       x: SHORE_X + 2 + r() * 22,
@@ -794,11 +766,11 @@ export function createLife(
     person({
       x: (north ? 8 : 4) + r() * 1.5,
       y: 0.09,
-      z: north ? 1600 : -1600,
+      z: north ? 175 : -175,
       yaw: north ? 0 : Math.PI,
       speed: bike ? 5.5 + r() * 2 : 2.6 + r(),
-      span: 3200,
-      phase: r() * 3200,
+      span: 350,
+      phase: r() * 350,
     });
   }
   // Watching the landings from beside the tent.
@@ -839,7 +811,7 @@ export function createLife(
   }
   for (let i = 0, made = 0; i < 300 && made < 34 * n; i++) {
     const x = 46 + r() * 80;
-    const z = -800 + r() * 1500;
+    const z = -102 + r() * 205;
     if (keepClear(x, z)) continue;
     const yaw = r() * 6.28;
     person({ x, y: 0.05, z, yaw, speed: 0, span: 1, phase: 0 }, lying);

@@ -120,7 +120,7 @@ export class Solids {
   top(x: number, z: number, below = Infinity): Solid | null {
     let best: Solid | null = null;
     for (const s of this.near(x, z)) {
-      if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1 || s.y1 > below) continue;
+      if (!withinPlan(s, x, z) || s.y1 > below) continue;
       if (!best || s.y1 > best.y1) best = s;
     }
     return best;
@@ -168,7 +168,7 @@ export class Solids {
     for (const s of this.near(to.x, to.z)) {
       if (to.x < s.x0 - r || to.x > s.x1 + r || to.z < s.z0 - r || to.z > s.z1 + r) continue;
       if (to.y >= s.y1 || to.y + 1.6 < s.y0) continue;
-      const over = to.x >= s.x0 && to.x <= s.x1 && to.z >= s.z0 && to.z <= s.z1;
+      const over = withinPlan(s, to.x, to.z);
       // Coming down through the top lands on it, even beside a neighbor of the same height.
       if (over && from.y >= s.y1 - 0.05) {
         if (!roof || s.y1 > roof.y1) roof = s;
@@ -177,4 +177,11 @@ export class Solids {
     if (roof) return { top: true, y: roof.y1, solid: roof };
     return wall ? { top: false, solid: wall } : null;
   }
+}
+
+// Float32 vertices can leave a microscopic gap where two roofs meet,
+// including at the Willis Tower pad. Use the same tolerance on touchdown.
+function withinPlan(s: Solid, x: number, z: number) {
+  const epsilon = 0.001;
+  return x >= s.x0 - epsilon && x <= s.x1 + epsilon && z >= s.z0 - epsilon && z <= s.z1 + epsilon;
 }

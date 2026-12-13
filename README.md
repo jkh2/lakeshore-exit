@@ -8,6 +8,16 @@ First-person skydiving over the Chicago lakefront. Ride a Twin Otter east of the
 
 **[▶ Play Lakeshore Exit](https://www.jameskeithharwood.com/games/lakeshore-exit/)** in your browser. On a phone, use "Add to Home Screen" to install it like an app.
 
+## Chicago lakefront edition
+
+![In-game golden hour over Grant Park and the Loop](src/images/approach.webp)
+
+**James Keith Harwood II × ChatGPT 6.3 Astra**
+
+Visual overhaul and game development in collaboration with ChatGPT 6.3 Astra. See [Credits](CREDITS.md) for contributions and scenery sources.
+
+Try **Rooftop → Willis Tower → Golden hour** for a close view of the Loop. For the whole lakefront, start in the plane and look west. Pick your suit and lighting on the title screen. **Jump settings** has altitude and malfunction options. **Controls** explains each phase.
+
 ## Run
 
 ```bash
@@ -19,7 +29,7 @@ The dev server listens on port 8080.
 
 ## Publish
 
-`npm run build:web` builds a static, installable copy of the game into `dist-web/` (relative paths, so it works under any subpath). The repo is private, so the site is published by copying `dist-web/` into the `games/lakeshore-exit/` folder of `jkh2/jkh2.github.io`, which serves it at https://www.jameskeithharwood.com/games/lakeshore-exit/. CI builds the same output on every push (`.github/workflows/build-web.yml`). Runtime asset URLs in game code should start with `import.meta.env.BASE_URL`.
+`npm run build:web` builds a static, installable copy of the game into `dist-web/` (relative paths, so it works under any subpath). The site is published separately by copying `dist-web/` into the `games/lakeshore-exit/` folder of `jkh2/jkh2.github.io`, which serves it at https://www.jameskeithharwood.com/games/lakeshore-exit/. CI builds the same output on every push (`.github/workflows/build-web.yml`). Runtime asset URLs in game code should start with `import.meta.env.BASE_URL`.
 
 ## Jump
 
@@ -38,7 +48,9 @@ The dev server listens on port 8080.
 
 ## Chicago
 
-The lakefront is at true scale around the drop zone at 12th Street Beach. Willis Tower stands about 2.4 km to the northwest, the Hancock 4 km up the shore and Navy Pier reaches a kilometer into the lake 3 km north. Twenty-three landmark towers sit at their real latitude and longitude, measured from the lake edge because the game's shore is straight. Grant Park, Buckingham Fountain, the river and its branches, Monroe Harbor's moored boats, Museum Campus, Soldier Field and the Centennial Wheel are there too. Everything is drawn in code; `src/game/skyline.ts` holds the places and the heights.
+The view from 12th Street Beach uses three levels of USGS aerial imagery, a curved shoreline, Burnham Harbor and a skyline built from City of Chicago data. The scene mixes custom landmarks with thousands of instanced buildings. The same shoreline guides the visible water and landing checks. The beach is wider for gameplay, the buildings use simplified footprints and some heights are estimates. This is a game representation of Chicago.
+
+Three.js draws the scene with WebGL 2. When available, WebGPU computes a high cloud layer at startup. The game also runs without WebGPU. The renderer adjusts resolution as frame times change. A new profile opens at golden hour and returning players keep their saved lighting preference.
 
 The sky is busy too: airliners passing low and cruising high with contrails, light planes along the shore, a blimp lapping the lakefront, a banner plane over the beach, and now and then an air-show jet team that runs down the shore trailing smoke in the Chicago flag's colors and bursts over the beach. The jump replay gives the team its own shot. See `src/game/airshow.ts` and `src/game/life.ts`.
 
