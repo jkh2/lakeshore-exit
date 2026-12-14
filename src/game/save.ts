@@ -1,4 +1,12 @@
-import { DEFAULT_EXIT_FT, DEFAULT_HOP_FT, DEFAULT_MAL_PCT, SAVE_KEY, isLight, isPadId, isRide } from "./constants";
+import {
+  DEFAULT_EXIT_FT,
+  DEFAULT_HOP_FT,
+  DEFAULT_MAL_PCT,
+  SAVE_KEY,
+  isLight,
+  isPadId,
+  isRide,
+} from "./constants";
 import { cleanGoals, cleanLog } from "./logbook";
 import type { Save } from "./types";
 
@@ -13,6 +21,7 @@ export function defaultSave(): Save {
     hopFt: DEFAULT_HOP_FT,
     malPct: DEFAULT_MAL_PCT,
     light: "golden",
+    detail: "auto",
     ride: "plane",
     roof: "southloop",
     suit: "rig",
@@ -35,10 +44,10 @@ export function loadSave(): Save {
       bestScore: typeof parsed.bestScore === "number" ? parsed.bestScore : null,
       jumps: typeof parsed.jumps === "number" ? parsed.jumps : 0,
       rides: typeof parsed.rides === "number" ? parsed.rides : 0,
-      altitudeFt:
-        typeof parsed.altitudeFt === "number" ? parsed.altitudeFt : base.altitudeFt,
+      altitudeFt: typeof parsed.altitudeFt === "number" ? parsed.altitudeFt : base.altitudeFt,
       hopFt: typeof parsed.hopFt === "number" ? parsed.hopFt : base.hopFt,
       malPct: typeof parsed.malPct === "number" ? parsed.malPct : base.malPct,
+      detail: parsed.detail === "high" || parsed.detail === "lite" ? parsed.detail : "auto",
       light: isLight(parsed.light) ? parsed.light : base.light,
       ride: isRide(parsed.ride) ? parsed.ride : base.ride,
       roof: isPadId(parsed.roof) ? parsed.roof : base.roof,
