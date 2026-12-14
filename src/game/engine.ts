@@ -1,7 +1,8 @@
+import { VIEWS } from "./photo";
 import * as THREE from "three";
 import { createRoads } from "./roads";
 import { createBeach, surfaces } from "./shore";
-import { COAST, HARBOR, inLake } from "./geography";
+import { COAST, HARBOR, inLake, geo } from "./geography";
 import { createAudio } from "./audio";
 import {
   BASE_HARD_FT,
@@ -386,6 +387,8 @@ export function mountGame(
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uLawn = { value: lawn };
         shader.uniforms.uPaving = { value: concrete };
+        const center = geo(41.8758, -87.6189);
+        shader.uniforms.uFountain = { value: new THREE.Vector2(center.x, center.z) };
         shader.vertexShader =
           "varying vec2 localGround;\n" +
           shader.vertexShader.replace(
@@ -393,20 +396,33 @@ export function mountGame(
             "#include <begin_vertex>\nlocalGround=position.xz;",
           );
         shader.fragmentShader =
-          "varying vec2 localGround; uniform sampler2D uLawn,uPaving;\n" +
+          "varying vec2 localGround; uniform sampler2D uLawn,uPaving; uniform vec2 uFountain;\n" +
           shader.fragmentShader.replace(
             "#include <map_fragment>",
             `#include <map_fragment>
            float closeUp=1.-smoothstep(60.,360.,length(vViewPosition));
-           if(closeUp>0.){
+           vec2 parkEdge=min(localGround-vec2(-1130.,-2080.),vec2(-680.,-693.)-localGround);
+           float park=smoothstep(0.,28.,min(parkEdge.x,parkEdge.y));
+           if(closeUp>0.||park>0.){
              vec3 base=diffuseColor.rgb;
              vec3 turf=texture2D(uLawn,localGround/4.55).rgb;
              vec3 grit=texture2D(uPaving,localGround/6.5).rgb;
              float green=smoothstep(-.009,.011,base.g-base.r*1.05)*smoothstep(-.011,.012,base.g-base.b*.96);
-             bool park=localGround.x>-1130. && localGround.x< -680. && localGround.y> -2080. && localGround.y< -693.;
-             if(park)green=max(green,.79);
              vec3 detailed=mix(grit*vec3(.72,.79,.86),turf*vec3(.65,1.08,.66),green);
              diffuseColor.rgb=mix(base,detailed*(.67+clamp(base*3.8,0.,.88)),closeUp*.94);
+             // The garden walks line up with the rows of trees. Widen the
+             // paving around Buckingham Fountain and soften edges at altitude.
+             vec2 walks=abs(fract(localGround/vec2(120.,160.)+.5)-.5)*vec2(120.,160.);
+             vec2 p=abs(localGround-uFountain);
+             float path=min(min(walks.x,walks.y)-2.3,min(p.x,p.y)-4.);
+             path=min(path,max(abs(p.x-p.y)*.707-2.8,length(p)-164.));
+             path=min(path,length(p)-61.);
+             float aa=clamp(length(vViewPosition)*.001,.18,4.);
+             float variation=texture2D(uLawn,localGround/88.).g;
+             float stripe=.96+.04*sin(localGround.x*.66+localGround.y*.05);
+             vec3 field=turf*vec3(.65,1.11,.62)*stripe*(.78+.86*variation);
+             vec3 gardens=mix(grit*vec3(1.05,.98,.86),field,smoothstep(-aa,aa,path));
+             diffuseColor.rgb=mix(diffuseColor.rgb,gardens,park*.88);
            }`,
           );
       };
@@ -444,7 +460,14 @@ export function mountGame(
   scene.add(new THREE.Mesh(lake, onTop(waterFx.material, 1)));
 
   const updateRoads = createRoads(scene, maps, lite, look.streets > 0);
-  const updateBeach = createBeach(scene, maps, lite, waterUniforms.uTime, look.streets > 0);
+  const updateBeach = createBeach(
+    renderer,
+    scene,
+    maps,
+    lite,
+    waterUniforms.uTime,
+    look.streets > 0,
+  );
   const skyline = createSkyline(scene, {
     aniso,
     coarse: lite,
@@ -2736,6 +2759,19 @@ export function mountGame(
   function frameCamera() {
     actor.group.visible = false;
     if (phase === "menu") {
+      const view = bridge.photo;
+      if (view) {
+        const shot = VIEWS[view.index]!;
+        camera.position.fromArray(shot.eye);
+        camera.lookAt(_v1.fromArray(shot.target));
+        camera.rotation.y += view.yaw;
+        camera.rotation.x = clamp(camera.rotation.x + view.pitch, -1.52, 1.52);
+        camera.fov = THREE.MathUtils.radToDeg(
+          2 * Math.atan(Math.tan((shot.fov * Math.PI) / 360) / view.zoom),
+        );
+        camera.updateProjectionMatrix();
+        return;
+      }
       // Title shot looking northwest over Museum Campus.
       const t = reduce ? 0 : simTime;
       camera.position.set(
@@ -3535,6 +3571,7 @@ export function mountGame(
   const SPLIT_M = 40;
   function draw() {
     updateRoads(camera);
+    life.pose(camera);
     updateBeach(simTime, camera);
     waterUniforms.uCam.value.copy(camera.position);
     const near = camera.near;
@@ -3561,6 +3598,16 @@ export function mountGame(
     camera.far = far;
     camera.updateProjectionMatrix();
     post.render();
+    // Read after the final color pass, before the browser discards its back buffer.
+    if (phase === "menu" && bridge.photo?.capture) {
+      const finish = bridge.photo.capture;
+      bridge.photo.capture = null;
+      try {
+        canvas.toBlob(finish, "image/png");
+      } catch {
+        finish(null);
+      }
+    }
   }
 
   function resize() {

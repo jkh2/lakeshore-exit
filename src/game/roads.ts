@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Surfaces } from "./shore";
 import paths from "./streets.json";
 import { DRIVE, inLake } from "./geography";
-import { batch } from "./furniture";
+import { batch } from "./batch";
 
 // A single set of center lines feeds the road surfaces, markings, sidewalk
 // cuts and traffic. All coordinates are in the same space as the city lots.

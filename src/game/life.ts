@@ -10,12 +10,13 @@ import {
 } from "./aircraft";
 import { streets } from "./roads";
 import { DRIVE, dunesAt, shoreAt } from "./geography";
-import { rng } from "./world";
+import { rng, SUN_DIR } from "./world";
+import { createCrowd } from "./crowd";
 
 // The city going about its evening: traffic on Lake Shore Drive and the streets, boats on the
 // lake, airliners crossing over the water with contrails high above, light planes along the
 // shore, and people on the beach and the lakefront trail.
-// Everything moves on the GPU: each instance has a start point and heading in its matrix and
+// Vehicles move on the GPU: each instance has a start point and heading in its matrix and
 // a speed, path length and phase in `aMove`, and the vertex shader slides it along its path
 // from the clock, so thousands of cars cost no work per frame on the CPU.
 
@@ -235,7 +236,7 @@ const BRIGHT = [
   "#18a3a8",
 ].map(hex);
 
-export type Life = { update: (time: number) => void };
+export type Life = { pose: (camera: THREE.Camera) => void; update: (time: number) => void };
 
 export function createLife(
   scene: THREE.Scene,
@@ -748,15 +749,47 @@ export function createLife(
     return c;
   };
   const towel = box(0.9, 0.02, 1.9, 0, 0.03, 0, [1, 1, 1]);
-  const umbrella = merge([
-    paint(
-      new THREE.ConeGeometry(1.35, 0.55, 10, 1, true).translate(0, 2.25, 0).toNonIndexed(),
-      () => [1, 1, 1],
-      1,
-    ),
-    box(0.05, 2.2, 0.05, 0, 1.1, 0, [0.85, 0.85, 0.85]),
-  ]);
-
+  // Alternate sewn panels with a curved profile and a scalloped valance.
+  function panels(parity: number) {
+    const vertices: number[] = [];
+    for (let i = parity; i < 12; i += 2) {
+      const point = (j: number, r: number, h: number) => {
+        const a = ((i + j / 4) * Math.PI) / 6;
+        return [r * Math.cos(a), h, r * Math.sin(a)];
+      };
+      for (let j = 0; j < 4; j++) {
+        const a = point(j, 0.86, 2.304),
+          b = point(j + 1, 0.86, 2.304);
+        const c = point(j, 1.36, 2.008),
+          d = point(j + 1, 1.36, 2.008);
+        const hem = (k: number) => point(k, 1.36, 1.97 - 0.09 * Math.sin((Math.PI * k) / 4));
+        vertices.push(
+          0,
+          2.49,
+          0,
+          ...b,
+          ...a,
+          ...a,
+          ...b,
+          ...d,
+          ...a,
+          ...d,
+          ...c,
+          ...c,
+          ...d,
+          ...hem(j + 1),
+          ...c,
+          ...hem(j + 1),
+          ...hem(j),
+        );
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+    g.computeVertexNormals();
+    return paint(g, () => [1, 1, 1], 1);
+  }
+  const parasol = merge([panels(1), box(0.052, 2.48, 0.052, 0, 1.24, 0, [0.78, 0.73, 0.65])]);
   const standing: Mover[] = [];
   const lying: Mover[] = [];
   const umbrellas: Mover[] = [];
@@ -811,7 +844,7 @@ export function createLife(
     const north = r() < 0.5;
     const bike = r() < 0.4;
     person({
-      x: (north ? 8 : 4) + r() * 1.5,
+      x: bike ? (north ? 8.7 : 5.9) + r() * 0.6 : (north ? 3.55 : 2.5) + r() * 0.45,
       y: 0.09,
       z: north ? 175 : -175,
       yaw: north ? 0 : Math.PI,
@@ -878,15 +911,20 @@ export function createLife(
   for (const p of standing) p.color = pick(r, SHIRTS);
   for (const p of lying) p.color = pick(r, BRIGHT);
   const skinTone = (list: Mover[]) => list.map((p) => ({ ...p, color: pick(r, SKIN) }));
-  // Attach a soft contact shadow to the same GPU motion as each pedestrian.
+  const pose = createCrowd(root, standing, SKIN, coarse);
+  const throwM = 2.14 / Math.max(SUN_DIR.y, 0.24);
+  const cast = umbrellas.map((p) => ({
+    ...p,
+    x: p.x - throwM * SUN_DIR.x,
+    z: p.z - throwM * SUN_DIR.z,
+  }));
   for (const [list, radius] of [
-    [standing, 0.48],
-    [umbrellas, 1.75],
+    [cast, 1.83],
     [lying, 0.8],
   ] as const) {
     const outline = Array.from({ length: 13 }, (_, i): [number, number, number] => [
       Math.cos((i * Math.PI) / 6) * radius,
-      Math.sin((i * Math.PI) / 6) * radius * 1.44,
+      Math.sin((i * Math.PI) / 6) * radius * (list === cast ? 1 : 1.44),
       0,
     ]);
     const shadowGeo = decal([[0, 0, 0.73], ...outline], 0.077, [0.012, 0.008, 0.027]);
@@ -907,18 +945,21 @@ export function createLife(
   }
   const flesh = solid("flesh", THREE.FrontSide, PERSONAL_M);
   const cloth = solid("cloth", THREE.FrontSide, PERSONAL_M);
-  fleet(root, skinTone(standing), [{ geo: skinPart, mat: flesh, tint: true }]);
-  fleet(root, standing, [{ geo: clothesPart, mat: cloth, tint: true }]);
   fleet(root, skinTone(lying), [{ geo: lie(skinPart), mat: flesh, tint: true }]);
   fleet(root, lying, [
     { geo: lie(clothesPart), mat: cloth },
     { geo: towel, mat: cloth, tint: true },
   ]);
+  const canopy = solid("umbrella", THREE.DoubleSide, PERSONAL_M);
   fleet(root, umbrellas, [
-    { geo: umbrella, mat: solid("umbrella", THREE.DoubleSide, PERSONAL_M), tint: true },
+    { geo: parasol, mat: canopy },
+    { geo: panels(0), mat: canopy, tint: true },
   ]);
 
   return {
+    pose(camera) {
+      pose(time.value, camera);
+    },
     update(t) {
       time.value = t;
     },

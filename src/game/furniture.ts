@@ -1,43 +1,9 @@
+import type { Surfaces } from "./shore";
+import { batch } from "./batch";
+import { grove, bakeShade } from "./grove";
 import * as THREE from "three";
-import { rng, SUN_DIR } from "./world";
-import { dunesAt, shoreAt } from "./geography";
-
-// Group static parts by geometry so hundreds of boards, rails and posts
-// share one draw. Dimensions are full extents in metres.
-export function batch(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material) {
-  const obj = new THREE.Object3D(),
-    poses: THREE.Matrix4[] = [],
-    colors: THREE.Color[] = [];
-  function place(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    color: string,
-    roll = 0,
-    yaw = 0,
-    pitch = 0,
-  ) {
-    obj.position.set(x, y, z);
-    obj.rotation.set(pitch, yaw, roll, "YXZ");
-    obj.scale.set(w, h, d);
-    obj.updateMatrix();
-    poses.push(obj.matrix.clone());
-    colors.push(new THREE.Color(color));
-  }
-  function draw() {
-    const group = new THREE.InstancedMesh(geo, mat, poses.length);
-    poses.forEach((p, i) => {
-      group.setMatrixAt(i, p);
-      group.setColorAt(i, colors[i]!);
-    });
-    parent.add(group);
-    return group;
-  }
-  return { place, draw };
-}
+import { rng } from "./world";
+import { COAST, dunesAt, shoreAt } from "./geography";
 
 export function shade(parent: THREE.Object3D) {
   const canvas = document.createElement("canvas");
@@ -62,7 +28,14 @@ export function shade(parent: THREE.Object3D) {
   return batch(parent, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat);
 }
 
-export function beachFurniture(scene: THREE.Scene, lite: boolean, night: boolean) {
+export function beachFurniture(
+  scene: THREE.Scene,
+  lite: boolean,
+  night: boolean,
+  clock: THREE.IUniform<number>,
+  renderer: THREE.WebGLRenderer,
+  maps: Surfaces,
+) {
   const props = new THREE.Group();
   scene.add(props);
   const r = rng(130);
@@ -82,24 +55,29 @@ export function beachFurniture(scene: THREE.Scene, lite: boolean, night: boolean
     red = "#ec3922",
     wood = "#a4815c",
     metal = "#344356";
-  const contact = (x: number, z: number, sx: number, sz: number, h: number) => {
-    shadows.place(x, 0.072, z, sx, 1, sz, "#191426");
-    const len = h / Math.max(0.26, SUN_DIR.y);
-    shadows.place(
-      x - SUN_DIR.x * len * 0.5,
-      0.071,
-      z,
-      sx * 0.8,
-      1,
-      sz * 0.8 + len,
-      "#362a38",
-      0,
-      Math.atan2(SUN_DIR.x, SUN_DIR.z),
-    );
-  };
   // Asphalt cycleway and concrete promenade, with a broken center stripe.
-  box(6.6, 0.036, 0, 9, 0.068, 380, "#736e65");
-  box(7.85, 0.069, 0, 5.9, 0.022, 380, "#45454a");
+  for (const walk of [true, false]) {
+    const width = walk ? 2.8 : 6.12;
+    const g = new THREE.PlaneGeometry(width, 380, 1, 48).rotateX(-Math.PI / 2);
+    const uv = g.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(i, (uv.getX(i) * width) / 4.8, (uv.getY(i) * 380) / 4.8);
+    const path = new THREE.Mesh(
+      g,
+      new THREE.MeshStandardMaterial({
+        map: maps.get(walk ? "concrete_pavement_02" : "asphalt_02"),
+        normalMap: walk || lite ? null : maps.get("asphalt_02-normal"),
+        normalScale: new THREE.Vector2(0.52, 0.52),
+        roughness: walk ? 0.92 : 0.76,
+        polygonOffset: true,
+        polygonOffsetUnits: -10,
+        polygonOffsetFactor: 0,
+      }),
+    );
+    path.position.set(walk ? 3.5 : 7.96, walk ? 0.07 : 0.08, 0);
+    path.receiveShadow = true;
+    props.add(path);
+  }
   box(4.84, 0.079, 0, 0.16, 0.018, 380, chalk);
   box(10.87, 0.079, 0, 0.16, 0.018, 380, chalk);
   for (let z = -187; z <= 187; z += 5) {
@@ -116,7 +94,6 @@ export function beachFurniture(scene: THREE.Scene, lite: boolean, night: boolean
     for (const side of [-1, 1]) box(13, 0.32, z + 2 + side, 0.49, 0.6, 0.085, metal);
     for (let i = 0; i < 4; i++) box(12.81 + 0.13 * i, 0.65, z + 2, 0.119, 0.065, 2.5, wood);
     for (let i = 0; i < 3; i++) box(12.73, 0.79 + 0.15 * i, z + 2, 0.078, 0.13, 2.5, wood, -0.14);
-    contact(13, z + 2, 1.34, 3.4, 1);
   }
   // Plank walks into the cove. Neither path enters the jump target.
   for (const z of [-60, 49]) {
@@ -132,6 +109,36 @@ export function beachFurniture(scene: THREE.Scene, lite: boolean, night: boolean
       );
     }
   }
+  // Low revetment around the promontory. Follow the same vertices as
+  // the lake mesh so the stonework meets the water around tight corners.
+  for (let i = 1; i < COAST.length; i++) {
+    const [z, x] = COAST[i]!,
+      [prevZ, prevX] = COAST[i - 1]!;
+    if (prevZ < -345 || z > -145) continue;
+    const dx = x - prevX,
+      dz = z - prevZ;
+    const length = Math.hypot(dx, dz),
+      yaw = Math.atan2(dx, dz);
+    const blocks = Math.ceil(length / 3.7);
+    for (let k = 0; k < blocks; k++) {
+      const t = (k + 0.5) / blocks;
+      box(
+        prevX + dx * t,
+        0.21,
+        prevZ + dz * t,
+        1.2,
+        0.8,
+        length / blocks - 0.026,
+        k % 3 ? "#938678" : "#837869",
+        0,
+        yaw,
+      );
+    }
+  }
+  for (let z = -201; z > -327; z -= 18) {
+    pole(1.6, 2.6, z, 0.16, 5.2, 0.16, metal);
+    lights.place(1.6, 5.24, z, 0.55, 0.4, 0.55, night ? "#ffe3a3" : "#d1cdc3");
+  }
   // A pop-up sun shelter outside the painted rings.
   for (const x of [37, 42]) for (const z of [39, 44]) pole(x, 1.35, z, 0.075, 2.7, 0.075, chalk);
   for (const s of [-1, 1]) {
@@ -141,7 +148,6 @@ export function beachFurniture(scene: THREE.Scene, lite: boolean, night: boolean
   }
   box(39.5, 0.82, 42, 3.6, 0.09, 1.2, chalk);
   for (const x of [38, 41]) box(x, 0.42, 42, 0.09, 0.8, 1, metal);
-  contact(39.5, 41.5, 7.5, 7.5, 3);
   // Two raised lifeguard seats with red sun roofs and ladders.
   for (const [x, z] of [
     [121, -72],
@@ -163,12 +169,10 @@ export function beachFurniture(scene: THREE.Scene, lite: boolean, night: boolean
     box(x + 1.31, 2.35, z, 0.12, 0.8, 1.82, red);
     box(x + 1.39, 2.35, z, 0.05, 0.62, 0.19, chalk);
     box(x + 1.39, 2.35, z, 0.05, 0.19, 0.62, chalk);
-    contact(x, z, 4.85, 4.85, 4.8);
   }
   // Windsock at the boundary, pointing downwind.
   pole(108, 3.37, 18, 0.119, 6.74, 0.119, "#ddd6c4");
   pole(108, 0.31, 18, 0.45, 0.53, 0.45, red);
-  contact(108, 18, 1.2, 1.2, 4);
   const sock = new THREE.Group();
   sock.position.set(108, 6.7, 18);
   props.add(sock);
@@ -231,23 +235,33 @@ export function beachFurniture(scene: THREE.Scene, lite: boolean, night: boolean
           0.22 + r() * 0.65,
           bz + r() * 0.42 - 0.21,
         );
-        tone.setHSL(0.122 + r() * 0.105, 0.3 + r() * 0.24, 0.39 + r() * 0.24);
+        tone.setHSL(0.122 + r() * 0.105, 0.3 + r() * 0.24, 0.29 + r() * 0.19);
         colors.push(0.06, 0.073, 0.014, 0.1, 0.095, 0.01, tone.r, tone.g, tone.b);
       }
     }
     blades.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     blades.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-    props.add(
-      new THREE.Mesh(
-        blades,
-        new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-      ),
-    );
+    const reeds = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    reeds.onBeforeCompile = (s) => {
+      s.uniforms.wind = clock;
+      s.vertexShader =
+        "uniform float wind;\n" +
+        s.vertexShader.replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+     float gust=sin(wind*2.1+position.z*.66+position.x*.46);
+     transformed.x-=position.y*position.y*(.32+.37*gust);
+     transformed.z+=position.y*.14*sin(wind*3.+position.x*1.8);`,
+        );
+    };
+    props.add(new THREE.Mesh(blades, reeds));
   }
+  grove(props, lite, clock);
   cuboids.draw();
   poles.draw();
   shadows.draw();
   lights.draw();
+  bakeShade(renderer, props, lite, night);
   return (t: number, camera: THREE.Camera) => {
     sock.rotation.y = Math.sin(t * 1.5) * 0.1 + 0.055 * Math.sin(t * 4);
     sock.rotation.z = 0.14 + 0.08 * Math.sin(t * 3.1);

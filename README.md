@@ -18,6 +18,16 @@ Visual overhaul and game development in collaboration with ChatGPT 6.3 Astra. Se
 
 Try **Rooftop → Willis Tower → Golden hour** for a close view of the Loop. For the whole lakefront, start in the plane and look west. Pick your suit and lighting on the title screen. **Jump settings** has altitude and malfunction options. **Controls** explains each phase.
 
+## Photo mode
+
+![The live beach camera looking toward Adler Planetarium at golden hour](docs/approach/living.webp)
+
+Choose **Photo mode** on the title screen. Use the arrows to visit six viewpoints from the water’s edge to above the Loop. Drag to look around and use the wheel or the zoom buttons to frame a shot. The light controls change the time of day for both the photo and your next jump.
+
+**Save photo** downloads a PNG without the controls at the current rendering resolution. Use the curved arrow to reset the view. Press **Esc** or choose **Back** to return to the launch screen.
+
+Try **Lakefront Trail** at golden hour. Watch the pedals on the bikes, the moving leaves above the path and the shadows across the sand. The beach crowd and cyclists are scenery. They don't change your landing score.
+
 ## Final approach
 
 Use the monitor button at the top of the title screen to switch between **High** and **Lite**. A desktop starts on High. Small touch devices start on Lite. The game remembers your choice independently of the time of day.

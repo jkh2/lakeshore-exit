@@ -103,6 +103,7 @@ export type Save = {
 };
 
 export type Bridge = {
+  photo: import("./photo").Viewfinder | null;
   /** Time of day; read once when the game mounts. */
   light: Light;
   detail: "auto" | "high" | "lite";
@@ -168,6 +169,7 @@ export type Hud = {
 
 export function createBridge(): Bridge {
   return {
+    photo: null,
     light: "day",
     detail: "auto",
     altitudeFt: 12500,
