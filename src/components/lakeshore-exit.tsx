@@ -1,7 +1,10 @@
+import { Photo } from "./photo";
+import { viewAt } from "@/game/photo";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { clsx } from "clsx";
 import {
   ArrowRight,
+  Camera,
   BookOpen,
   Gamepad2,
   MapPin,
@@ -105,6 +108,7 @@ export function LakeshoreExit() {
   const bridgeRef = useRef<Bridge>(createBridge());
   const onFrame = useRef<(hud: Hud) => void>(() => {});
 
+  const [photo, setPhoto] = useState(false);
   const [phase, setPhase] = useState<Phase>("menu");
   const [mode, setMode] = useState<JumpMode>("skydive");
   const [ride, setRide] = useState<Ride>("plane");
@@ -319,6 +323,11 @@ export function LakeshoreExit() {
   }, [light, detail]);
 
   const bridge = bridgeRef.current;
+  function changeLight(l: Light) {
+    if (l === light) return;
+    writeSave({ ...loadSave(), light: l });
+    setLight(l);
+  }
   const air =
     phase === "freefall" || phase === "deploying" || phase === "malfunction" || phase === "canopy";
   const base = mode === "base";
@@ -583,9 +592,31 @@ export function LakeshoreExit() {
       )}
 
       {phase !== "menu" && !outcome && !replay ? <div className="flight-sound">{sound}</div> : null}
-      {phase === "menu" ? (
+      {phase === "menu" && photo && !bootError && light ? (
+        <Photo
+          bridge={bridge}
+          lighting={light}
+          onLight={changeLight}
+          close={() => {
+            bridge.photo = null;
+            setPhoto(false);
+          }}
+        />
+      ) : phase === "menu" ? (
         <div className="launch">
           <nav className="utilities" aria-label="Game options">
+            <button
+              className="photo-open"
+              title="Photo mode"
+              aria-label="Photo mode"
+              onClick={() => {
+                bridge.photo = viewAt(0);
+                setPhoto(true);
+              }}
+            >
+              <Camera />
+              <span>Photo mode</span>
+            </button>
             <button
               className="quality-toggle"
               aria-label="High detail graphics"
@@ -688,15 +719,7 @@ export function LakeshoreExit() {
                   {LIGHTS.map((l) => {
                     const Icon = l === "day" ? Sun : l === "golden" ? Sunset : Moon;
                     return (
-                      <button
-                        key={l}
-                        aria-pressed={light === l}
-                        onClick={() => {
-                          if (l === light) return;
-                          writeSave({ ...loadSave(), light: l });
-                          setLight(l);
-                        }}
-                      >
+                      <button key={l} aria-pressed={light === l} onClick={() => changeLight(l)}>
                         <Icon size={17} />
                         {LIGHT_LABEL[l]}
                       </button>

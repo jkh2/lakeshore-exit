@@ -36,8 +36,8 @@ function strand() {
     index: number[] = [];
   const rows = [
     ...new Set([
-      ...COAST.map((p) => p[0]).filter((z) => Math.abs(z) < 208),
-      ...Array.from({ length: 209 }, (_, i) => i * 2 - 208),
+      ...COAST.map((p) => p[0]).filter((z) => z >= -345 && z < 208),
+      ...Array.from({ length: 277 }, (_, i) => i * 2 - 344),
     ]),
   ].sort((a, b) => a - b);
   const count = 32;
@@ -50,7 +50,7 @@ function strand() {
         k = pos.length / 3;
       pos.push(x, 0.048, z);
       uv.push(x / 6, -z / 6);
-      bounds.push(front - x, x - back);
+      bounds.push(front - x, x - Math.min(back, 400));
       if (i && j) index.push(k - count - 2, k - 1, k, k - count - 2, k, k - count - 1);
     }
   }
@@ -114,6 +114,7 @@ function traces() {
 }
 
 export function createBeach(
+  renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   maps: Surfaces,
   lite: boolean,
@@ -172,7 +173,7 @@ export function createBeach(
    float edge=strandData.w + (coarse-.21)*16. + (grains.r-.25)*4.;
    float grass=1.-smoothstep(-4.,1.5,edge);
    // A feathered margin against the underlying aerial imagery.
-   float fade=max((abs(p.y)-170.)/37.,(-p.x-42.)/37.);
+   float fade=max((p.y-170.)/37.,(-p.x-42.)/37.);
    if(fade>.05+min(1.,coarse*3.))discard;
    float lap=sin(p.y*.25+beachTime*1.1)*.48+sin(p.y*.73+beachTime*2.)*.31;
    float wet=1.-smoothstep(2.,10.,up+lap+coarse*6.);
@@ -188,6 +189,16 @@ export function createBeach(
    vec3 lawnColor=mix(turf,texture2D(lawn,p*.067).rgb,.49)*vec3(.58,1.09,.59)*(.76+mottling*1.5);
    lawnColor=mix(lawnColor,lawnColor*vec3(1.5,1.19,.85),smoothstep(-14.,0.,edge));
    vec3 ground=mix(sandTint,lawnColor,grass);
+   // Follow the inside of the coast around the planetarium. A paved apron
+   // and the trail spur connect the steps to the lakefront path.
+   if(p.y< -147.){
+     float north=smoothstep(147.,161.,-p.y);
+     float plaza=length(p-vec2(96.,-293.));
+     float path=min(max(abs(p.x-6.6)-4.5,p.y+190.),max(abs(p.y+289.)-5.,p.x-97.));
+     float edgeM=min(up-7.,min(plaza-37.,path));
+     vec3 stone=vec3(.41,.385,.345)*(.71+grains.g*1.2);
+     ground=mix(ground,mix(stone,lawnColor,smoothstep(-.18,.18,edgeM)),north);
+   }
    // Pigment sits in the sand and shares its grain and normal. No floating rings.
    vec2 dz=p-center;
    float radius=length(dz);
@@ -218,5 +229,5 @@ export function createBeach(
   const land = new THREE.Mesh(strand(), material);
   land.receiveShadow = true;
   scene.add(land);
-  return beachFurniture(scene, lite, night);
+  return beachFurniture(scene, lite, night, clock, renderer, maps);
 }

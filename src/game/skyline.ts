@@ -4,6 +4,8 @@ import lots from "./chicago.json";
 import { CAMPUS, DRIVE, GRANT_PARK, geo, inLake } from "./geography";
 import { Solids } from "./solids";
 import { rng } from "./world";
+import { streets as roadSegments } from "./roads";
+import { batch } from "./batch";
 
 // Facade tiles are four bays (3 m) wide by four floors (4 m) tall. Every UV below is in meters.
 const TILE_W = 12;
@@ -721,6 +723,19 @@ export function createSkyline(
 
     if (r === CAMPUS && (museumHit(x, z) || x > -60)) continue;
 
+    if (
+      roadSegments.some((road) => {
+        const u = x - road.x,
+          v = z - road.z;
+        const along = u * road.dx + v * road.dz;
+        return (
+          along >= -4 &&
+          along <= road.length + 4 &&
+          Math.abs(u * road.dz - v * road.dx) < road.half + 4
+        );
+      })
+    )
+      continue;
     trees.push(new THREE.Vector3(x, 0, z));
   }
   const trunks = new THREE.InstancedMesh(
@@ -729,27 +744,37 @@ export function createSkyline(
     trees.length,
   );
   root.add(trunks);
-  const crowns = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(5.5, 1),
-    new THREE.MeshStandardMaterial({ color: "#80ab72", roughness: 0.95, flatShading: true }),
-    trees.length,
+  // Vary the silhouette of distant park trees with overlapping lobes.
+  const count = coarse ? 3 : 6;
+  const crowns = batch(
+    root,
+    new THREE.IcosahedronGeometry(1, 0),
+    new THREE.MeshStandardMaterial({ roughness: 1 }),
   );
-  const dummy = new THREE.Object3D();
+  const foliage = new THREE.Color();
   trees.forEach((t, i) => {
     const s = 0.8 + treeRnd() * 0.6;
     trunks.setMatrixAt(i, new THREE.Matrix4().makeTranslation(t.x, 2.5, t.z));
-    dummy.position.set(t.x, 5 * s + 2, t.z);
-    dummy.scale.set(s, s * 0.85, s);
-    dummy.rotation.set(0, treeRnd() * 6, 0);
-    dummy.updateMatrix();
-    crowns.setMatrixAt(i, dummy.matrix);
-    crowns.setColorAt(
-      i,
-      new THREE.Color().setHSL(0.19 + treeRnd() * 0.1, 0.3, 0.26 + treeRnd() * 0.39),
-    );
+    const hue = 0.2 + treeRnd() * 0.092;
+    for (let j = 0; j < count; j++) {
+      const a = j * 2.4 + i * 0.7,
+        rad = j === 0 ? 0 : 2.63 * s;
+      const w = (coarse ? 4.4 : 3.55) * s;
+      foliage.setHSL(hue, 0.32 + treeRnd() * 0.29, (j === 0 ? 0.176 : 0.088) + treeRnd() * 0.082);
+      crowns.place(
+        t.x + rad * Math.cos(a),
+        (j === 0 ? 8 : 5.1 + treeRnd() * 1.75) * s,
+        t.z + rad * Math.sin(a),
+        w,
+        w * (0.9 + treeRnd() * 0.44),
+        w,
+        "#" + foliage.getHexString(),
+        treeRnd(),
+        a,
+      );
+    }
   });
-  crowns.frustumCulled = false;
-  root.add(crowns);
+  crowns.draw();
 
   museumCampus(root, onTop);
   const wheel = navyPier(root, streets);
@@ -924,24 +949,48 @@ function museumCampus(
 
   const ad = MUSEUMS.adler;
   const granite = new THREE.MeshStandardMaterial({ color: "#a58f78", roughness: 0.75 });
-  put(root, tube(24, 26, 12, 12), granite, ad.x, 0, ad.z);
+  // Stepped limestone base, inset glazing, pilasters and copper dome ribs.
+  const glass = new THREE.MeshStandardMaterial({
+    color: "#2c4556",
+    roughness: 0.24,
+    metalness: 0.45,
+  });
+  put(root, tube(29, 32, 1.7, 12), marble, ad.x, 0, ad.z);
+  put(root, tube(25, 25, 9, 12), granite, ad.x, 1.7, ad.z);
+  put(root, tube(25.8, 25.4, 1.1, 12), marble, ad.x, 10.7, ad.z);
+  put(root, tube(14, 15, 1.2, 32), patina, ad.x, 11.8, ad.z);
+  const pilasters = batch(root, new THREE.BoxGeometry(), granite);
+  const glazing = batch(root, new THREE.BoxGeometry(), glass);
+  for (let k = 0; k < 12; k++) {
+    const a = ((k + 0.5) * Math.PI) / 6;
+    const x = ad.x + 24.22 * Math.sin(a),
+      z = ad.z + 24.22 * Math.cos(a);
+    glazing.place(x, 6, z, 10, 7.6, 0.18, "#ffffff", 0, a);
+    for (let j = -2; j <= 2; j++)
+      pilasters.place(
+        x + 2.42 * j * Math.cos(a),
+        6.12,
+        z - 2.42 * j * Math.sin(a),
+        0.67,
+        9,
+        0.85,
+        "#fff7ed",
+        0,
+        a,
+      );
+  }
+  pilasters.draw();
+  glazing.draw();
+  const ribs = batch(root, new THREE.TorusGeometry(13, 0.105, 5, 32, Math.PI), patina);
+  for (let k = 0; k < 10; k++)
+    ribs.place(ad.x, 13, ad.z, 1, 1, 1, "#688687", 0, (k * Math.PI) / 10);
+  ribs.draw();
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(13, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2),
     patina,
   );
-  dome.position.set(ad.x, 12, ad.z);
+  dome.position.set(ad.x, 13, ad.z);
   root.add(dome);
-  root.add(
-    flat(
-      80,
-      90,
-      ad.x - 6,
-      0.11,
-      ad.z,
-      onTop(new THREE.MeshStandardMaterial({ color: "#a9a59a", roughness: 1 }), 2),
-    ),
-  );
-
   // Soldier Field: the modern bowl inside the old colonnades.
   const s = MUSEUMS.soldier;
   const bowl = new THREE.Shape();

@@ -6,7 +6,7 @@ Lakeshore Exit is copyright © 2026 James Keith Harwood II. All rights reserved;
 
 **James Keith Harwood II × ChatGPT 6.3 Astra**
 
-James led the project and set the creative direction. ChatGPT 6.3 Astra developed the Chicago scenery, lighting, cloud rendering, skydiver details, interface and gameplay fixes for the lakefront visual overhaul.
+James led the project and set the creative direction. ChatGPT 6.3 Astra developed the Chicago scenery, lighting, cloud rendering, skydiver details, interface and gameplay fixes for the lakefront visual overhaul. The follow-up work by ChatGPT 6.3 Astra includes Photo mode, the animated beach crowd and cyclists, procedural cottonwoods, local shadows and the landscaped trail around Adler Planetarium.
 
 ## James Keith Harwood
 

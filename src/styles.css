@@ -721,3 +721,159 @@ button.height-line:hover {
     display: none;
   }
 }
+
+.photo-mode {
+  position: absolute;
+  inset: 0;
+  color: white;
+  font: 600 18px var(--font-display);
+  background: linear-gradient(#0013265c, transparent 19%, transparent 74%, #0013268c);
+}
+.photo-pan {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+.photo-pan:active {
+  cursor: grabbing;
+}
+.photo-top,
+.photo-bottom {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  left: 4vw;
+  right: 4vw;
+  pointer-events: none;
+  gap: 10px;
+}
+.photo-top {
+  top: 4dvh;
+}
+.photo-bottom {
+  bottom: max(5dvh, env(safe-area-inset-bottom));
+}
+.photo-mode button,
+.photo-place,
+.photo-tools,
+.photo-light {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  pointer-events: auto;
+  border-radius: 6px;
+}
+.photo-top > button,
+.photo-place,
+.photo-tools,
+.photo-light {
+  padding: 4px;
+  background: #061423dd;
+  border: 1px solid #b4d5ff4a;
+  box-shadow: 0 3px 18px #030f1c42;
+}
+.photo-mode button {
+  color: white;
+  cursor: pointer;
+  min-width: 41px;
+  height: 42px;
+  padding-inline: 9px;
+}
+.photo-top > button {
+  padding-inline: 15px;
+  height: 50px;
+}
+.photo-mode button:hover {
+  background-color: #748fa254;
+}
+.photo-mode button[aria-pressed="true"],
+.photo-mode .shutter {
+  background: #ffbb38;
+  color: #131922;
+}
+.photo-mode svg {
+  width: 19px;
+  height: 19px;
+}
+.photo-place div {
+  text-align: center;
+  width: 163px;
+  font-size: 20px;
+  line-height: 1.13;
+}
+.photo-place small {
+  display: block;
+  color: #ffc556;
+  font-size: 11px;
+  letter-spacing: 0.17em;
+}
+.photo-tools span {
+  min-width: 40px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.photo-help {
+  position: absolute;
+  top: 5.6dvh;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  text-shadow: 0 1px 4px #000;
+  font-size: 16px;
+}
+@media (max-width: 1020px) {
+  .utilities .photo-open span {
+    display: none;
+  }
+  .utilities .photo-open {
+    padding: 0;
+    width: 41px;
+  }
+}
+@media (max-width: 700px) {
+  .photo-bottom {
+    flex-direction: column;
+  }
+  .photo-help {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .utilities button:not(.icon-control, .photo-open) svg {
+    display: none;
+  }
+  .utilities button.photo-open svg {
+    display: block;
+  }
+  .utilities .photo-open {
+    width: 36px;
+  }
+  .utilities {
+    gap: 4px;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .photo-bottom {
+    flex-direction: row;
+    left: 1vw;
+    right: 1vw;
+    gap: 3px;
+  }
+  .photo-place div {
+    width: 119px;
+    font-size: 16px;
+  }
+  .photo-mode button {
+    min-width: 28px;
+    padding-inline: 6px;
+  }
+  .photo-light,
+  .photo-tools,
+  .photo-place {
+    gap: 2px;
+  }
+}
