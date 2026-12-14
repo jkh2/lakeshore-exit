@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { MIN_BASE_M, PADS, type PadSpec } from "./constants";
-import { BEACH, OPEN_GROUND, geo, inLake } from "./geography";
+import { BEACH, OPEN_GROUND, geo, inLake, onSand } from "./geography";
 import type { Solids } from "./solids";
 import type { Area } from "./types";
 
@@ -100,7 +100,7 @@ export function canBaseFrom(solids: Solids, x: number, y: number, z: number) {
 /** The ground type at (x, z): lake, beach, a park lawn, or the streets. */
 export function areaAt(x: number, z: number): Area {
   if (inLake(x, z)) return "water";
-  if (x >= BEACH.x0 && x <= BEACH.x1 && z >= BEACH.z0 && z <= BEACH.z1) return "beach";
+  if (onSand(x, z)) return "beach";
   for (const r of OPEN_GROUND) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return "park";
   return "street";
 }

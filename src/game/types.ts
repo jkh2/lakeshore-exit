@@ -90,6 +90,7 @@ export type Save = {
   hopFt: number;
   malPct: number;
   light: Light;
+  detail: "auto" | "high" | "lite";
   ride: Ride;
   roof: PadId;
   suit: Suit;
@@ -104,6 +105,7 @@ export type Save = {
 export type Bridge = {
   /** Time of day; read once when the game mounts. */
   light: Light;
+  detail: "auto" | "high" | "lite";
   altitudeFt: number;
   hopFt: number;
   malChance: number;
@@ -167,6 +169,7 @@ export type Hud = {
 export function createBridge(): Bridge {
   return {
     light: "day",
+    detail: "auto",
     altitudeFt: 12500,
     hopFt: 7500,
     malChance: 0.15,

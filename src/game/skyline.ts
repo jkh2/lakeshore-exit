@@ -47,7 +47,7 @@ function litWindows(seed: number, aniso: number, pane: Rect4) {
     g.fillStyle = "#000";
     g.fillRect(0, 0, 256, 256);
     for (let row = 0; row < 8; row++) {
-      const share = r() < 0.18 ? 0.9 : 0.1 + r() * 0.35;
+      const share = r() < 0.12 ? 0.74 : 0.055 + r() * 0.21;
       for (let col = 0; col < 8; col++) {
         if (r() > share) continue;
         const k = r();
@@ -246,7 +246,11 @@ function makeSkins(aniso: number, glow: number) {
   // Offices light up as the sun goes down; by day the towers keep their plain glass.
   const lit = (seed: number, pane: Rect4): THREE.MeshStandardMaterialParameters =>
     glow > 0
-      ? { emissive: "#ffffff", emissiveMap: litWindows(seed, aniso, pane), emissiveIntensity: glow }
+      ? {
+          emissive: "#ffffff",
+          emissiveMap: litWindows(seed, aniso, pane),
+          emissiveIntensity: glow * 0.55,
+        }
       : {};
   const glassSkin = (
     seed: number,
@@ -1172,7 +1176,7 @@ function windowMaps(aniso: number) {
       g.fillStyle = "#8d98a2";
       g.fillRect(x0, y0, 32, 3);
       g.fillRect(x0, y0, 3, 32);
-      const lit = rnd() > 0.64;
+      const lit = rnd() > 0.79;
       g.fillStyle = tint("#354961", 0.56 + rnd() * 1.5);
       g.fillRect(x0 + 6, y0 + 5, 20, 22);
       g.fillStyle = "rgba(255,255,255,0.2)";
@@ -1231,9 +1235,9 @@ function cityBlocks(
   const mat = new THREE.MeshStandardMaterial({
     color: "#d5dde4",
     map: maps?.map,
-    emissive: new THREE.Color("#ffb56a"),
+    emissive: new THREE.Color("#ffead7"),
     emissiveMap: maps?.lights,
-    emissiveIntensity: glow > 1 ? 0.62 : Math.max(0, glow - 0.68),
+    emissiveIntensity: glow > 1 ? 0.44 : Math.max(0, glow - 0.68),
     roughness: 0.54,
     metalness: 0.26,
   });
@@ -1256,7 +1260,7 @@ function cityBlocks(
              vMapUv *= facadeUv;
            #endif
            #ifdef USE_EMISSIVEMAP
-             vEmissiveMapUv *= facadeUv;
+             vEmissiveMapUv = vEmissiveMapUv*facadeUv + floor(vLot.y*8.)/8.;
            #endif
          #endif`,
       );
@@ -1279,7 +1283,13 @@ function cityBlocks(
       )
       .replace(
         "#include <emissivemap_fragment>",
-        "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - vRoof;",
+        `#ifdef USE_EMISSIVEMAP
+          // Distant office lights integrate over a larger footprint instead of sparkling.
+          float bias=smoothstep(220.,1450.,length(vViewPosition))*1.15;
+          vec3 lit=texture2D(emissiveMap,vEmissiveMapUv,bias).rgb;
+          float occupied=smoothstep(.17,.92,vLot.y);
+          totalEmissiveRadiance*=lit*(1.-vRoof)*(.055+occupied)*mix(vec3(.48,.72,1.),vec3(1.,.78,.53),fract(vLot.y*13.));
+        #endif`,
       );
   };
 

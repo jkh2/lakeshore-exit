@@ -129,14 +129,14 @@ const PRESETS: Record<Light, LightPreset> = {
   dusk: {
     sun: sunAt(2.4, 303),
     sky: { turbidity: 2.4, rayleigh: 2.2, mieCoefficient: 0.004, mieDirectionalG: 0.78, gain: 1.1 },
-    haze: [0.6, 0.5, 0.56],
+    haze: [0.43, 0.4, 0.54],
     hazeSun: [1.3, 0.92, 0.62],
     skyTint: [1, 0.82, 1.26],
     sunColor: "#ff9a5c",
     sunIntensity: 1.1,
     hemiSky: "#8a93c0",
     hemiGround: "#3b3440",
-    hemiIntensity: 0.6,
+    hemiIntensity: 0.74,
     exposure: 1.3,
     env: 0.9,
     cloudLit: [0.92, 0.52, 0.44],
@@ -145,12 +145,12 @@ const PRESETS: Record<Light, LightPreset> = {
     glint: [8.0, 3.8, 1.6],
     foam: [0.34, 0.31, 0.34],
     lake: 0.5,
-    windows: 1.6,
+    windows: 1.12,
     streets: 0.6,
     glow: {
       threshold: 0.88,
       knee: 0.06,
-      strength: 0.8,
+      strength: 0.53,
       saturation: 1.08,
       contrast: 1.05,
       vignette: 0.24,
@@ -363,6 +363,15 @@ export function createAtmosphere(renderer: THREE.WebGLRenderer): Atmosphere {
       float shade = clamp(1.23-weather.r*1.94 + weather.g*.74,0.,1.);
       skyColor = mix(skyColor,mix(shadow,silver,shade),highOpacity*veil*.92);
       skyColor += lowSun * vec3(1.,.68,.32)*(.33*pow(lightCos,880.) + 1.5*smoothstep(.999923,.99997,lightCos));
+      // Blue hour. A low band of peach light falls off into cool upper air.
+      float twilight=1.0-smoothstep(.05,.10,sunDir.y);
+      float h=max(direction.y,0.);
+      float band=exp(-h*9.)*(.23+.77*pow(max(dot(flatDir,flatSun),0.),4.));
+      vec3 blue=mix(vec3(.34,.30,.53),vec3(.042,.085,.22),smoothstep(0.,.33,h));
+      blue+=band*vec3(.79,.33,.05);
+      blue=mix(blue,mix(vec3(.15,.14,.33),vec3(1.,.48,.36),shade*band*1.55),highOpacity*veil*.73);
+      blue+=vec3(.56,.22,.08)*pow(lightCos,124.) + vec3(1.4,.9,.55)*smoothstep(.99995,.999985,lightCos);
+      skyColor=mix(skyColor,blue,twilight);
       gl_FragColor.rgb = mix(hazeColor,skyColor,smoothstep(horizonY-.002,horizonY+.04,direction.y));`,
       );
   mat.needsUpdate = true;
@@ -493,12 +502,19 @@ export function createWaterMaterial(
         float rs = max(dot(r, uSun), 0.0);
         col += uGlint * pow(rs, 900.0);
         col += uGlint * 0.0178 * pow(rs, 28.0);
-        float shore = (1.0 - smoothstep(0.0, 30.0, vShallows)) * (1.0 - smoothstep(104., 120., abs(p.y)));
-        float ripple = sin(vShallows*1.45 + uTime*2.2 + 1.8*sin(p.y*.21) + t.x);
-        shore *= 0.5+0.5*ripple;
-        float breakers = texture2D(uNormals, p / 14.0 + vec2(uTime * 0.03, 0.0)).r;
-        float foam = shore * smoothstep(0.45, 0.8, breakers + shore * 0.35) * (1.0 - smoothstep(600.0, 2500.0, dist));
-        col = mix(col, uFoam, foam * 0.8);
+        // Offset overlapping breakers along the contour. Burnham Harbor is sheltered.
+        if(p.x>65. && abs(p.y)<156. && vShallows<35.) {
+          float zone=(1.-smoothstep(122.,151.,abs(p.y)))*(1.-smoothstep(16.,34.,vShallows));
+          float curl=sin(p.y*.23+uTime*.63)+.54*sin(p.y*.66-uTime*.5)+.4*t.y;
+          float wash=vShallows+curl;
+          float edge=1.-smoothstep(0.,1.45,wash);
+          vec2 foamNoise=texture2D(uNormals,p/8.+vec2(.055*uTime,.008*uTime)).rg;
+          float swell=sin(.8*wash+uTime*1.64+.66*sin(p.y*.035));
+          float broken=smoothstep(.57,.98,swell*.56+foamNoise.x*.57+.17*curl);
+          float foam=max(edge*.81,broken*(.32+foamNoise.y)*(.67+.33*sin(.13*p.y+uTime)));
+          col=mix(col,vec3(.12,.235,.204)*uLake,zone*(1.-smoothstep(0.,7.,vShallows))*.63);
+          col=mix(col,uFoam,clamp(foam*zone,0.,.9));
+        }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

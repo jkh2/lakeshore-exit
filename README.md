@@ -18,6 +18,20 @@ Visual overhaul and game development in collaboration with ChatGPT 6.3 Astra. Se
 
 Try **Rooftop → Willis Tower → Golden hour** for a close view of the Loop. For the whole lakefront, start in the plane and look west. Pick your suit and lighting on the title screen. **Jump settings** has altitude and malfunction options. **Controls** explains each phase.
 
+## Final approach
+
+Use the monitor button at the top of the title screen to switch between **High** and **Lite**. A desktop starts on High. Small touch devices start on Lite. The game remembers your choice independently of the time of day.
+
+On High, look for tracks across the sand, grass along the dune edge, parked cars, streetlights and light catching the asphalt. Lite reduces the street network, texture detail, shadow resolution and crowd density. Both use the same beach boundaries, physics and scoring.
+
+Try a plane jump over 12th Street Beach to see the cove, a rooftop start for the streets, or select **Dusk** on the menu to see the evening skyline.
+
+### In-game views
+
+![12th Street Beach at golden hour](docs/approach/beach.webp)
+
+[Downtown crossing](docs/approach/crossing.webp) · [Dusk on the title screen](docs/approach/twilight.webp)
+
 ## Run
 
 ```bash

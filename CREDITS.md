@@ -38,3 +38,9 @@ James led the project and set the creative direction. ChatGPT 6.3 Astra develope
 | campus.webp | 16 | 16815 | 24358 | 6 × 6 |
 
 This site provides applications using data that has been modified for use from its original source, www.cityofchicago.org, the official website of the City of Chicago. The City of Chicago makes no claims as to the content, accuracy, timeliness, or completeness of any of the data provided at this site. The data provided at this site is subject to change at any time. It is understood that the data provided at this site is being used at one’s own risk.
+
+## Final approach
+
+- Street geometry and traffic paths use a modified subset of the [City of Chicago Street Center Lines](https://data.cityofchicago.org/Transportation/Street-Center-Lines/6imu-meau). The simplified, projected paths in `src/game/streets.json` start with an estimated half-width in metres followed by X and Z pairs. Lanes, crossing paint, parking and traffic directions are illustrative. The City of Chicago notice above applies here too.
+- Rob Tuytel created [Coast Sand 02](https://polyhaven.com/a/coast_sand_02) and [Asphalt 02](https://polyhaven.com/a/asphalt_02). Charlotte Baglioni created [Grass Ground](https://polyhaven.com/a/grass_ground) and [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02). All four are [CC0 materials from Poly Haven](https://polyhaven.com/license). The game ships compressed WebP color maps and selected OpenGL normal maps.
+- James Keith Harwood II and ChatGPT 6.3 Astra collaborated on the approach and twilight update. The beach layout, breakwaters and equipment are artistic interpretations for the game.

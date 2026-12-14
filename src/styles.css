@@ -698,3 +698,26 @@ button.height-line:hover {
     background-repeat: no-repeat;
   }
 }
+
+.utilities .quality-toggle {
+  color: var(--gold);
+}
+@media (max-width: 520px) {
+  .utilities {
+    gap: 5px;
+  }
+  .utilities button {
+    padding-inline: 8px;
+  }
+  .utilities .quality-toggle svg {
+    display: none;
+  }
+}
+@media (max-width: 375px) {
+  .utilities button:not(.icon-control) svg {
+    display: none;
+  }
+  .utilities .expand {
+    display: none;
+  }
+}

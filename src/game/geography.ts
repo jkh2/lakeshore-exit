@@ -75,9 +75,26 @@ export const COAST: Profile = [
   [-221, 131],
   [-216, 72],
   [-185, 58],
-  [-143, 125],
-  [-108, 150],
-  [110, 150],
+  [-163, 107],
+  [-145, 139],
+  [-136, 157],
+  [-126, 159],
+  [-116, 157],
+  [-103, 151],
+  [-89, 146],
+  [-75, 144],
+  [-52, 139],
+  [-33, 137],
+  [-14, 138],
+  [7, 136],
+  [29, 137],
+  [53, 141],
+  [69, 142],
+  [85, 146],
+  [106, 153],
+  [120, 161],
+  [135, 166],
+  [146, 164],
   [161, 158],
   [226, 160],
   [265, 117],
@@ -151,7 +168,22 @@ export function inLake(x: number, z: number) {
   return false;
 }
 
-export const BEACH = { x0: 27, x1: 150, z0: -108, z1: 110 };
+// Inscribed safe rectangle for approach guidance. The public sand extends
+// to the two breakwaters beyond it. Scoring and the ground mesh share this curve.
+export const BEACH = { x0: 34, x1: 127, z0: -77, z1: 77 };
+export function dunesAt(z: number) {
+  const end = Math.max(0, (Math.abs(z) - 65) / 70);
+  return (
+    23 +
+    2.6 * Math.sin(z * 0.08) +
+    1.8 * Math.sin(z * 0.16) +
+    3 * Math.cos(z * 0.029) +
+    131 * end * end * end
+  );
+}
+export function onSand(x: number, z: number) {
+  return x >= dunesAt(z) && x <= shoreAt(z);
+}
 export const GRANT_PARK = { x0: -1110, x1: -745, z0: -2070, z1: -694 };
 export const CAMPUS = { x0: -920, x1: -650, z0: -592, z1: -411 };
 export const OPEN_GROUND = [
@@ -165,28 +197,3 @@ export const OPEN_GROUND = [
 
 // Straight stretches for animated traffic, shared by the lights. [x,z,x,z]
 export const DRIVE = [-742, -2110, -756, -752] as const;
-export const STREETS = [
-  [-1320, -2430, -1257, 340],
-  [-1480, -2430, -1410, 430],
-  [-1626, -2480, -1556, 340],
-  [-1807, -2480, -1735, 350],
-  [-1954, -2490, -1884, 290],
-  [-2110, -2460, -2050, 90],
-  [-2262, -2430, -2213, -430],
-  [-2570, -2430, -2531, -480],
-  [-2736, -2430, -2672, 230],
-  [-1191, -2320, -1152, -660],
-  [-962, -1950, -934, -758],
-  [-2440, -2280, -700, -2330],
-  [-2370, -2099, -1090, -2133],
-  [-2280, -1940, -1150, -1973],
-  [-2270, -1773, -1130, -1802],
-  [-2170, -1606, -1160, -1638],
-  [-2400, -1452, -815, -1492],
-  [-2200, -1260, -1010, -1296],
-  [-2050, -1010, -740, -1042],
-  [-2632, -540, -955, -584],
-  [-1224, -4010, -1196, -2843],
-  [-1533, -4090, -1506, -2780],
-  [-1828, -4000, -1799, -2890],
-] as const;

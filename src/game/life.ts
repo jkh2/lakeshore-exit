@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { DZ_X, DZ_Z, SHORE_X } from "./constants";
+import { DZ_X, DZ_Z } from "./constants";
 import {
   airliner as airlinerGeo,
   airlinerLights,
@@ -8,7 +8,8 @@ import {
   lightPlane,
   propDisk,
 } from "./aircraft";
-import { DRIVE, STREETS } from "./geography";
+import { streets } from "./roads";
+import { DRIVE, dunesAt, shoreAt } from "./geography";
 import { rng } from "./world";
 
 // The city going about its evening: traffic on Lake Shore Drive and the streets, boats on the
@@ -51,7 +52,7 @@ const MOVE_SHADER = /* glsl */ `
     }
     float d = mod(t, aMove.y);
     if (aMove.x == 0.0) return vec3(d, 1.0, 1.0);
-    return vec3(d, 1.0, smoothstep(0.0, 40.0, d) * smoothstep(aMove.y, aMove.y - 40.0, d));
+    return vec3(d, 1.0, smoothstep(0.0, 40.0, d) * (1.0 - smoothstep(aMove.y - 40.0, aMove.y, d)));
   }`;
 
 /**
@@ -281,7 +282,18 @@ export function createLife(
   // ---- Vehicles ----
   const glass: Rgb = [0.18, 0.2, 0.23];
   const car = merge([
-    box(1.8, 0.85, 4.4, 0, 0.55, 0, [1, 1, 1]),
+    box(1.8, 0.75, 4.4, 0, 0.58, 0, [1, 1, 1]),
+    ...[-1.4, 1.4].map((z) =>
+      paint(
+        new THREE.CylinderGeometry(0.331, 0.331, 1.85, 10)
+          .rotateZ(Math.PI / 2)
+          .translate(0, 0.33, z)
+          .toNonIndexed(),
+        () => [0.026, 0.026, 0.03],
+        1,
+      ),
+    ),
+    box(1.68, 0.13, 3.18, 0, 1.01, 0.18, glass),
     box(1.6, 0.6, 2.3, 0, 1.27, 0.25, [1, 1, 1], glass),
   ]);
   const bus = merge([
@@ -351,38 +363,50 @@ export function createLife(
     }
   }
 
-  const runs = STREETS.map(([x, z, x1, z1], i) => ({
-    a: new THREE.Vector2(x, z),
-    b: new THREE.Vector2(x1, z1),
-    major: i % 3 === 0,
-  }));
-  const cap = coarse ? 270 : 650;
-  const total = runs.reduce((s, run) => s + run.a.distanceTo(run.b) * (run.major ? 1 : 0.22), 0);
-  const per = cap / Math.max(total, 1);
-  const dir = new THREE.Vector2();
-  for (const run of runs) {
-    const len = run.a.distanceTo(run.b);
-    dir.subVectors(run.b, run.a).normalize();
-    const n = Math.round(len * per * (run.major ? 1 : 0.22));
+  // The same center lines as the visible asphalt. Populate the longer
+  // blocks; the mover shader fades each car at the ends of its run.
+  for (const { x, z, dx, dz, length, half } of streets) {
+    if (length < 93 || half === 12 || (coarse && half < 8 && (z > 100 || z < -3350 || x < -2800)))
+      continue;
+    const n = Math.floor(r() + (length * (half === 9 ? 1.65 : 1)) / (coarse ? 470 : 155));
     for (let k = 0; k < n; k++) {
       const back = r() < 0.5;
-      const from = back ? run.b : run.a;
       const d = back ? -1 : 1;
-      // Drive on the right: offset to the right of travel.
-      const ox = -dir.y * d * 3.2;
-      const oz = dir.x * d * 3.2;
+      const offset = d * (half === 9 && r() < 0.37 ? 6.72 : 2.9);
       add({
-        x: from.x + ox,
-        y: 0.07,
-        z: from.y + oz,
-        yaw: Math.atan2(-dir.x * d, -dir.y * d),
-        speed: (run.major ? 12 : 9) + r() * 3,
-        span: len,
-        phase: r() * len,
+        x: x + (back ? dx * length : 0) - dz * offset,
+        z: z + (back ? dz * length : 0) + dx * offset,
+        y: 0.075,
+        yaw: Math.atan2(-dx * d, -dz * d),
+        speed: (half === 9 ? 12 : 9) + r() * 3,
+        span: length,
+        phase: r() * length,
       });
     }
   }
 
+  // Cars tucked against the curb add a stationary reference for speed.
+  if (!coarse) {
+    const parked: Mover[] = [];
+    for (const { x, z, dx, dz, length, half } of streets) {
+      if (half !== 6 || length < 78 || r() > 0.27) continue;
+      const sign = r() < 0.5 ? -1 : 1;
+      for (let s = 18 + r() * 6; s < length - 18; s += 7.2) {
+        if (r() < 0.41) continue;
+        parked.push({
+          x: x + dx * s - dz * sign * 4.85,
+          z: z + dz * s + dx * sign * 4.85,
+          y: 0.082,
+          yaw: Math.atan2(-dx * sign, -dz * sign),
+          speed: 0,
+          phase: 0,
+          span: 1,
+          color: pick(r, CAR_PAINT),
+        });
+      }
+    }
+    fleet(root, parked, [{ geo: car, mat: carMat, tint: true }]);
+  }
   fleet(root, cars, [
     { geo: car, mat: carMat, tint: true },
     ...(night ? [{ geo: carLights, mat: glowMat("car-lights") }] : []),
@@ -685,14 +709,35 @@ export function createLife(
 
   // ---- People ----
   const skinPart = merge([
-    box(0.22, 0.24, 0.22, 0, 1.6, 0, [1, 1, 1]),
+    paint(
+      new THREE.SphereGeometry(0.129, 8, 6)
+        .scale(0.91, 1.12, 1)
+        .translate(0, 1.58, 0)
+        .toNonIndexed(),
+      () => [1, 1, 1],
+      1,
+    ),
     box(0.13, 0.8, 0.13, -0.11, 0.4, 0, [1, 1, 1]),
     box(0.13, 0.8, 0.13, 0.11, 0.4, 0, [1, 1, 1]),
     box(0.1, 0.55, 0.1, -0.29, 1.12, 0, [1, 1, 1]),
     box(0.1, 0.55, 0.1, 0.29, 1.12, 0, [1, 1, 1]),
   ]);
   const clothesPart = merge([
-    box(0.46, 0.62, 0.26, 0, 1.15, 0, [1, 1, 1]),
+    paint(
+      new THREE.CylinderGeometry(0.252, 0.21, 0.62, 9)
+        .scale(1, 1, 0.66)
+        .translate(0, 1.15, 0)
+        .toNonIndexed(),
+      () => [1, 1, 1],
+      1,
+    ),
+    paint(
+      new THREE.SphereGeometry(0.134, 8, 5, 0, Math.PI * 2, 0, 1.32)
+        .translate(0, 1.604, 0)
+        .toNonIndexed(),
+      () => [0.13, 0.089, 0.064],
+      1,
+    ),
     box(0.42, 0.26, 0.24, 0, 0.74, 0, [0.35, 0.37, 0.42]),
   ]);
   // Lying on a towel: the same body tipped onto its back.
@@ -716,6 +761,8 @@ export function createLife(
   const lying: Mover[] = [];
   const umbrellas: Mover[] = [];
   const keepClear = (x: number, z: number) =>
+    x < dunesAt(z) + 4 ||
+    x > shoreAt(z) - 5 ||
     Math.hypot(x - DZ_X, z - DZ_Z) < 48 ||
     (Math.abs(x - (DZ_X - 10)) < 22 && Math.abs(z - (DZ_Z - 2)) < 26);
   const person = (m: Omit<Mover, "color">, list = standing) =>
@@ -750,7 +797,7 @@ export function createLife(
     const z = -106 + r() * 210;
     if (Math.abs(z - DZ_Z) < 30) continue;
     person({
-      x: SHORE_X + 2 + r() * 22,
+      x: shoreAt(z) + 2 + r() * 22,
       y: -0.55,
       z,
       yaw: r() * 6.28,
@@ -775,8 +822,8 @@ export function createLife(
   }
   // Watching the landings from beside the tent.
   for (let i = 0; i < 9; i++) {
-    const x = DZ_X - 20 + r() * 9;
-    const z = DZ_Z + 18 + r() * 6;
+    const x = DZ_X - 33 + r() * 7;
+    const z = DZ_Z + 33 + r() * 6;
     // Facing the target: local -z points along (DZ - here).
     person({
       x,
@@ -831,6 +878,33 @@ export function createLife(
   for (const p of standing) p.color = pick(r, SHIRTS);
   for (const p of lying) p.color = pick(r, BRIGHT);
   const skinTone = (list: Mover[]) => list.map((p) => ({ ...p, color: pick(r, SKIN) }));
+  // Attach a soft contact shadow to the same GPU motion as each pedestrian.
+  for (const [list, radius] of [
+    [standing, 0.48],
+    [umbrellas, 1.75],
+    [lying, 0.8],
+  ] as const) {
+    const outline = Array.from({ length: 13 }, (_, i): [number, number, number] => [
+      Math.cos((i * Math.PI) / 6) * radius,
+      Math.sin((i * Math.PI) / 6) * radius * 1.44,
+      0,
+    ]);
+    const shadowGeo = decal([[0, 0, 0.73], ...outline], 0.077, [0.012, 0.008, 0.027]);
+    const shadowMat = moving(
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetUnits: -14,
+      }),
+      time,
+      "contact",
+      PERSONAL_M,
+    );
+    fleet(root, list, [{ geo: shadowGeo, mat: shadowMat }]);
+  }
   const flesh = solid("flesh", THREE.FrontSide, PERSONAL_M);
   const cloth = solid("cloth", THREE.FrontSide, PERSONAL_M);
   fleet(root, skinTone(standing), [{ geo: skinPart, mat: flesh, tint: true }]);

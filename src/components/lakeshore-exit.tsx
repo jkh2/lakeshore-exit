@@ -5,6 +5,7 @@ import {
   BookOpen,
   Gamepad2,
   MapPin,
+  Monitor,
   Maximize,
   Moon,
   SlidersHorizontal,
@@ -124,6 +125,7 @@ export function LakeshoreExit() {
   const [hopFt, setHopFt] = useState(DEFAULT_HOP_FT);
   const [malPct, setMalPct] = useState(DEFAULT_MAL_PCT);
   const [muted, setMuted] = useState(false);
+  const [detail, setDetail] = useState<"auto" | "high" | "lite">("auto");
   const [light, setLight] = useState<Light | null>(null);
   const [bootError, setBootError] = useState("");
   const [record, setRecord] = useState<Hud["save"]>({
@@ -283,6 +285,13 @@ export function LakeshoreExit() {
       rides: saved.rides,
       goals: saved.goals,
     });
+    setDetail(
+      saved.detail === "auto"
+        ? window.matchMedia("(pointer: coarse) and (max-width: 1024px)").matches
+          ? "lite"
+          : "high"
+        : saved.detail,
+    );
     setLight(saved.light);
   }, []);
 
@@ -291,6 +300,7 @@ export function LakeshoreExit() {
     if (!light) return;
     const bridge = bridgeRef.current;
     bridge.light = light;
+    bridge.detail = detail;
     setBootError("");
     let stop = () => {};
     let gone = false;
@@ -306,7 +316,7 @@ export function LakeshoreExit() {
       gone = true;
       stop();
     };
-  }, [light]);
+  }, [light, detail]);
 
   const bridge = bridgeRef.current;
   const air =
@@ -373,7 +383,7 @@ export function LakeshoreExit() {
   return (
     <main className="lakefront relative h-dvh w-full overflow-hidden bg-ink text-fg">
       <canvas
-        key={light ?? "boot"}
+        key={light + "-" + detail}
         ref={viewRef}
         className="absolute inset-0 h-full w-full touch-none"
       />
@@ -576,6 +586,20 @@ export function LakeshoreExit() {
       {phase === "menu" ? (
         <div className="launch">
           <nav className="utilities" aria-label="Game options">
+            <button
+              className="quality-toggle"
+              aria-label="High detail graphics"
+              aria-pressed={detail === "high"}
+              title="Switch graphics between High and Lite"
+              onClick={() => {
+                const next = detail === "high" ? "lite" : "high";
+                writeSave({ ...loadSave(), detail: next });
+                setDetail(next);
+              }}
+            >
+              <Monitor />
+              <span>{detail === "lite" ? "Lite" : "High"}</span>
+            </button>
             <button onClick={() => setLogbook(true)}>
               <BookOpen /> Logbook{record.jumps ? ` · ${record.jumps}` : ""}
             </button>

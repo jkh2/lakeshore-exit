@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { BEACH, COAST, HARBOR, inLake } from "./geography";
+import { createRoads } from "./roads";
+import { createBeach, surfaces } from "./shore";
+import { COAST, HARBOR, inLake } from "./geography";
 import { createAudio } from "./audio";
 import {
   BASE_HARD_FT,
@@ -62,7 +64,7 @@ import { createCourse, planFlat, planGates, type RingKind, type RingSpec } from 
 import type { Contact, Solid } from "./solids";
 import { FRAME_SIZE, GESTURES, MODES, PHASES, PLAYER, REC_HZ, RIDES, createTape } from "./tape";
 import { createWing, flyWing, pathPitch, wingFill, type Wing } from "./wingsuit";
-import { SUN_DIR, applyLight, createAtmosphere, createWaterMaterial, rng } from "./world";
+import { SUN_DIR, applyLight, createAtmosphere, createWaterMaterial } from "./world";
 
 type TapeRef = { current: HTMLCanvasElement | null };
 
@@ -133,24 +135,6 @@ function cabinOk(x: number, z: number) {
   if (x > 0.46 && x < 1.08 && z > -2.55 && z < 0.02) return false;
   if (x > 0.46 && x < 1.08 && z > 1.88 && z < 2.35) return false;
   return true;
-}
-
-function sandTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  const r = rng(21);
-  g.fillStyle = "#e4d2b2";
-  g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 12000; i++) {
-    g.fillStyle = i % 2 ? "#8062463a" : "#fff7de47";
-    g.fillRect(r() * 256, r() * 256, 1 + r() * 2, 1);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(14, 25);
-  return tex;
 }
 
 function labelMat(text: string, fg: string, bg: string) {
@@ -323,13 +307,14 @@ export function mountGame(
   bridge: Bridge,
   onFrame: (hud: Hud) => void,
 ) {
+  const lite = bridge.detail === "lite";
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: !lite,
     alpha: false,
     powerPreference: "high-performance",
   });
-  const nativeRatio = Math.min(window.devicePixelRatio || 1, window.innerWidth < 800 ? 1.25 : 1.6);
+  const nativeRatio = Math.min(window.devicePixelRatio || 1, lite ? 1 : 1.8);
   renderer.setPixelRatio(nativeRatio);
   renderer.setSize(
     canvas.clientWidth || window.innerWidth,
@@ -341,11 +326,7 @@ export function mountGame(
   // The time of day sets the sun, sky and haze that everything below is built with.
   const look = applyLight(bridge.light);
   renderer.toneMappingExposure = look.exposure;
-  const post = createGlow(
-    renderer,
-    look.glow,
-    window.matchMedia("(pointer: coarse)").matches ? 4 : 5,
-  );
+  const post = createGlow(renderer, look.glow, lite ? 3 : 5);
 
   const scene = new THREE.Scene();
   const atmo = createAtmosphere(renderer);
@@ -370,7 +351,7 @@ export function mountGame(
   const sky = atmo.sky;
   scene.add(sky);
 
-  const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  const aniso = Math.min(lite ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
   // The lake renders over the aerial photography with a mesh that follows
   // the same coast samples that decide whether a jump ended in water.
   const normalTex = new THREE.TextureLoader().load(
@@ -387,13 +368,50 @@ export function mountGame(
     return m;
   };
   const loader = new THREE.TextureLoader();
+  const maps = surfaces(aniso);
   function aerial(name: string, x: number, z: number, w: number, d: number, layer: number) {
     const map = loader.load(`${import.meta.env.BASE_URL}textures/${name}.webp`);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = Math.min(4, aniso);
     const mat = new THREE.MeshStandardMaterial({ map, color: "#bec5cd", roughness: 1 });
-    if (layer) onTop(mat, layer);
-    const land = new THREE.Mesh(groundGeo(x, x + w, z, z + d), mat);
+    if (layer) {
+      onTop(mat, layer);
+      mat.polygonOffsetFactor = 0;
+    }
+    if (layer && !lite) {
+      // Base photos provide the layout at altitude. At eye level replace
+      // stretched texels with metre-scale grass and aggregate.
+      const lawn = maps.get("grass_ground"),
+        concrete = maps.get("concrete_pavement_02");
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uLawn = { value: lawn };
+        shader.uniforms.uPaving = { value: concrete };
+        shader.vertexShader =
+          "varying vec2 localGround;\n" +
+          shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\nlocalGround=position.xz;",
+          );
+        shader.fragmentShader =
+          "varying vec2 localGround; uniform sampler2D uLawn,uPaving;\n" +
+          shader.fragmentShader.replace(
+            "#include <map_fragment>",
+            `#include <map_fragment>
+           float closeUp=1.-smoothstep(60.,360.,length(vViewPosition));
+           if(closeUp>0.){
+             vec3 base=diffuseColor.rgb;
+             vec3 turf=texture2D(uLawn,localGround/4.55).rgb;
+             vec3 grit=texture2D(uPaving,localGround/6.5).rgb;
+             float green=smoothstep(-.009,.011,base.g-base.r*1.05)*smoothstep(-.011,.012,base.g-base.b*.96);
+             bool park=localGround.x>-1130. && localGround.x< -680. && localGround.y> -2080. && localGround.y< -693.;
+             if(park)green=max(green,.79);
+             vec3 detailed=mix(grit*vec3(.72,.79,.86),turf*vec3(.65,1.08,.66),green);
+             diffuseColor.rgb=mix(base,detailed*(.67+clamp(base*3.8,0.,.88)),closeUp*.94);
+           }`,
+          );
+      };
+    }
+    const land = new THREE.Mesh(groundGeo(x, x + w, z, z + d, layer ? 0 : -0.25), mat);
     land.receiveShadow = layer > 0;
     scene.add(land);
   }
@@ -405,12 +423,17 @@ export function mountGame(
     depth: number[] = [],
     indices: number[] = [];
   function strip(rows: readonly (readonly [number, number, number?])[]) {
+    const widths = rows === COAST ? [0, 48, 240, 1300, 9000, 95000] : [0, Infinity];
     for (let i = 0; i < rows.length; i++) {
       const [z, x, end = 95000] = rows[i]!;
-      const k = points.length / 3;
-      points.push(x, 0.035, z, end, 0.035, z);
-      depth.push(0, 0, end - x, 0);
-      if (i) indices.push(k - 2, k, k - 1, k - 1, k, k + 1);
+      for (let j = 0; j < widths.length; j++) {
+        const k = points.length / 3,
+          n = widths.length;
+        const width = Math.min(widths[j]!, end - x);
+        points.push(x + width, 0.035, z);
+        depth.push(width, 0);
+        if (i && j) indices.push(k - n - 1, k - 1, k - n, k - n, k - 1, k);
+      }
     }
   }
   strip(COAST);
@@ -419,27 +442,18 @@ export function mountGame(
   lake.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
   lake.setAttribute("uv", new THREE.Float32BufferAttribute(depth, 2));
   scene.add(new THREE.Mesh(lake, onTop(waterFx.material, 1)));
-  const sandMap = sandTexture();
-  const sandMat = new THREE.MeshStandardMaterial({ map: sandMap, roughness: 1 });
-  const sand = new THREE.Mesh(
-    groundGeo(BEACH.x0, BEACH.x1, BEACH.z0, BEACH.z1, 0.05),
-    onTop(sandMat, 1.5),
-  );
-  scene.add(sand);
-  const wet = new THREE.Mesh(
-    groundGeo(BEACH.x1 - 9, BEACH.x1, BEACH.z0, BEACH.z1, 0.06),
-    onTop(new THREE.MeshStandardMaterial({ color: "#bba689", roughness: 0.45 }), 2),
-  );
-  scene.add(wet);
+
+  const updateRoads = createRoads(scene, maps, lite, look.streets > 0);
+  const updateBeach = createBeach(scene, maps, lite, waterUniforms.uTime, look.streets > 0);
   const skyline = createSkyline(scene, {
     aniso,
-    coarse,
+    coarse: lite,
     onTop,
     windows: look.windows,
     streets: look.streets,
   });
   const life = createLife(scene, {
-    coarse,
+    coarse: lite,
     night: look.streets > 0,
     sunColor: look.sunColor,
     onTop,
@@ -472,7 +486,7 @@ export function mountGame(
     far: 12300,
   });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+  sun.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048);
   sun.shadow.normalBias = 1.2;
   sun.shadow.bias = -0.0002;
   city.traverse((o) => {
@@ -489,44 +503,6 @@ export function mountGame(
     roughness: 0.35,
     metalness: 0.55,
   });
-  const white = new THREE.MeshStandardMaterial({ color: "#f4f7fa", roughness: 0.45 });
-  const redM = new THREE.MeshStandardMaterial({ color: "#c4322a", roughness: 0.5 });
-  const amberM = new THREE.MeshStandardMaterial({ color: "#e0a020", roughness: 0.5 });
-
-  const ringMat = (hex: string) =>
-    onTop(new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide }), 4);
-  const addRing = (inner: number, outer: number, hex: string) => {
-    const m = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48), ringMat(hex));
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(DZ_X, 0.12, DZ_Z);
-    scene.add(m);
-  };
-  addRing(31, 33, "#f4f7fa");
-  addRing(15, 16.4, "#f0a202");
-  addRing(4.2, 5.2, "#e23d3d");
-  const bull = new THREE.Mesh(new THREE.CircleGeometry(1.6, 20), ringMat("#f0a202"));
-  bull.rotation.x = -Math.PI / 2;
-  bull.position.set(DZ_X, 0.13, DZ_Z);
-  scene.add(bull);
-  box(scene, 26, 0.12, 2.4, DZ_X + 18, 0.16, DZ_Z, amberM);
-  const head = new THREE.Mesh(new THREE.ConeGeometry(2.4, 7, 4), amberM);
-  head.rotation.z = -Math.PI / 2;
-  head.position.set(DZ_X + 34, 0.4, DZ_Z);
-  scene.add(head);
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 8, 6), steel);
-  pole.position.set(DZ_X + 22, 4, DZ_Z + 16);
-  scene.add(pole);
-  const sock = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.4, 8), amberM);
-  sock.position.set(DZ_X + 20.2, 7.4, DZ_Z + 16);
-  sock.rotation.z = Math.PI / 2;
-  scene.add(sock);
-  const tent = new THREE.Mesh(new THREE.BoxGeometry(8, 3.2, 5), white);
-  tent.position.set(DZ_X - 16, 1.6, DZ_Z + 14);
-  scene.add(tent);
-  for (let i = 0; i < 3; i++) {
-    box(scene, 5.2, 1.8, 2.1, DZ_X - 8 + i * 7, 0.9, DZ_Z - 18, i === 1 ? redM : dark);
-  }
-
   const plane = new THREE.Group();
   scene.add(plane);
   const paint = new THREE.MeshStandardMaterial({
@@ -700,7 +676,7 @@ export function mountGame(
   scene.add(skyFill);
   const formation = createFormation(scene);
   // Phones get fewer, bigger puffs: the same clouds for less overdraw.
-  const cloudField = createCloudField(scene, coarse ? 0.6 : 1);
+  const cloudField = createCloudField(scene, lite ? 0.6 : 1);
   const streaks = createStreaks(scene);
   const shadows = createShadows(scene);
   const casters: ShadowCaster[] = [];
@@ -1713,7 +1689,7 @@ export function mountGame(
     life.update(simTime);
     pads.update(simTime);
     course.update(simTime, camera.position);
-    sock.rotation.y = Math.sin(simTime * 7) * 0.12;
+
     // In a replay the rides fly as the tape has them.
     if (!director) moveRides(dt);
     (beacon.material as THREE.MeshStandardMaterial).emissiveIntensity =
@@ -3558,6 +3534,8 @@ export function mountGame(
   // and everything closer (your body, the cabin, the formation, the canopy) draws on top.
   const SPLIT_M = 40;
   function draw() {
+    updateRoads(camera);
+    updateBeach(simTime, camera);
     waterUniforms.uCam.value.copy(camera.position);
     const near = camera.near;
     const far = camera.far;
@@ -3727,6 +3705,7 @@ export function mountGame(
     formation.dispose();
     airshow.dispose();
     normalTex.dispose();
+    maps.dispose();
     sun.shadow.dispose();
     if (window.__controlsTest === controlsTest) delete window.__controlsTest;
     const geos = new Set<THREE.BufferGeometry>();

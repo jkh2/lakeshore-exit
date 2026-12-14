@@ -22,7 +22,6 @@ export const DEFAULT_MAL_PCT = 15;
 
 export const DZ_X = 70;
 export const DZ_Z = 0;
-export const SHORE_X = 150;
 export const RUN_X = DZ_X + 520;
 
 export const WIND_X = -4.2;
